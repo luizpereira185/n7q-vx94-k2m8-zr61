@@ -475,6 +475,7 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
   <div class="tools" style="align-items:center">
     <label style="font-size:13px;color:var(--mut)">Mês <input type="month" id="retMes" onchange="retRender()"></label>
     <input id="retQ" placeholder="Buscar OM, equipamento, FLOC, responsável…" oninput="retRender()" style="flex:1;min-width:220px">
+    <select id="retFt" onchange="retRender()"><option value="">Todos os turnos</option><option>1 Turno P.B - ZOO</option><option>1 Turno P.B - DCP</option><option>1 Turno P.A</option><option>2 Turno</option><option>3 Turno</option><option>Utilidades</option><option>PRED MEC</option><option>PRED ELE</option><option>Sem turno</option></select>
     <select id="retFs" onchange="retRender()"><option value="">Todas as situações</option><option value="pend">Pendentes (sem retorno)</option><option value="cobrar">Fora do prazo · cobrar</option><option value="hoje">Programadas para hoje</option><option value="prazo">No prazo</option><option value="semdata">Sem data programada</option><option value="ret">Retornadas</option><option value="retlate">Retornadas com atraso</option></select>
     <button class="btn" type="button" onclick="retAdd()">+ Nova ordem</button>
     <button class="btn ghost" type="button" onclick="retPullMonth()" title="Adiciona os equipamentos com próxima manutenção no mês selecionado">Puxar vencimentos do mês</button>
@@ -488,7 +489,7 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
   </div>
   <datalist id="retEquipList"></datalist>
   <div class="tablewrap" style="margin-top:14px"><table>
-    <thead><tr><th>OM</th><th>Equipamento</th><th>Cat.</th><th>Atividade</th><th>Responsável</th><th>Data prog.</th><th>Retornou?</th><th>Data retorno</th><th>Situação</th><th>Obs.</th><th></th></tr></thead>
+    <thead><tr><th>OM</th><th>Equipamento</th><th>Cat.</th><th>Atividade</th><th>Responsável</th><th>Turno</th><th>Data prog.</th><th>Retornou?</th><th>Data retorno</th><th>Situação</th><th>Obs.</th><th></th></tr></thead>
     <tbody id="retRows"></tbody></table></div>
 </section>
 
@@ -1671,6 +1672,122 @@ window.addEventListener('resize',()=>{if(!document.getElementById('budget').hidd
 
 <script>
 /* ===== PLANILHA OFICIAL (SharePoint sincronizado pelo OneDrive) — leitura somente ===== */
+/* ===== Abrir planilha Excel protegida por senha (MS-OFFCRYPTO: Agile e Standard) — tudo no navegador ===== */
+function cfbRead(buf){
+  const u=new Uint8Array(buf),dv=new DataView(u.buffer,u.byteOffset,u.byteLength);
+  if(dv.getUint32(0,true)!==0xE011CFD0)return null;
+  const ss=1<<dv.getUint16(30,true),mss=1<<dv.getUint16(32,true);
+  const nFat=dv.getUint32(44,true),dirStart=dv.getUint32(48,true),cutoff=dv.getUint32(56,true),miniFatStart=dv.getUint32(60,true);
+  let difatSec=dv.getUint32(68,true);const fatSecs=[];
+  for(let i=0;i<109&&fatSecs.length<nFat;i++){const s=dv.getUint32(76+i*4,true);if(s<0xFFFFFFFA)fatSecs.push(s)}
+  while(fatSecs.length<nFat&&difatSec<0xFFFFFFFA){const o=512+difatSec*ss;for(let i=0;i<ss/4-1&&fatSecs.length<nFat;i++){const s=dv.getUint32(o+i*4,true);if(s<0xFFFFFFFA)fatSecs.push(s)}difatSec=dv.getUint32(o+ss-4,true)}
+  const fat=[];fatSecs.forEach(s=>{const o=512+s*ss;for(let i=0;i<ss/4;i++)fat.push(dv.getUint32(o+i*4,true))});
+  const chain=(start,tab)=>{const c=[];let s=start,g=0;while(s<0xFFFFFFFA&&g++<1e7){c.push(s);s=tab[s]}return c};
+  const readBig=(start,size)=>{const out=new Uint8Array(size);let p=0;for(const s of chain(start,fat)){const o=512+s*ss,n=Math.min(ss,size-p);if(n<=0)break;out.set(u.subarray(o,o+n),p);p+=n}return out};
+  const dirSecs=chain(dirStart,fat),entries=[];
+  dirSecs.forEach(s=>{const o=512+s*ss;for(let e=0;e<ss/128;e++){const b=o+e*128,nl=dv.getUint16(b+64,true);let name='';for(let i=0;i<Math.max(0,nl/2-1);i++)name+=String.fromCharCode(dv.getUint16(b+i*2,true));entries.push({name,type:u[b+66],start:dv.getUint32(b+116,true),size:dv.getUint32(b+120,true)})}});
+  const root=entries[0];const miniStream=root&&root.size?readBig(root.start,root.size):new Uint8Array(0);
+  const miniFat=[];if(miniFatStart<0xFFFFFFFA)chain(miniFatStart,fat).forEach(s=>{const o=512+s*ss;for(let i=0;i<ss/4;i++)miniFat.push(dv.getUint32(o+i*4,true))});
+  const get=name=>{const e=entries.find(x=>x.type===2&&x.name===name);if(!e)return null;
+    if(e.size>=cutoff)return readBig(e.start,e.size);
+    const out=new Uint8Array(e.size);let p=0;for(const s of chain(e.start,miniFat)){const n=Math.min(mss,e.size-p);if(n<=0)break;out.set(miniStream.subarray(s*mss,s*mss+n),p);p+=n}return out};
+  return{get};
+}
+const _cat=(...a)=>{const n=a.reduce((s,x)=>s+x.length,0),o=new Uint8Array(n);let p=0;a.forEach(x=>{o.set(x,p);p+=x.length});return o};
+const _le32=i=>{const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,i,true);return b};
+const _utf16=s=>{const b=new Uint8Array(s.length*2);for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);b[i*2]=c&255;b[i*2+1]=c>>8}return b};
+const _b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const _hash=async(alg,d)=>new Uint8Array(await crypto.subtle.digest(alg,d));
+const _fit=(h,n,pad)=>{if(h.length>=n)return h.slice(0,n);const o=new Uint8Array(n).fill(pad);o.set(h);return o};
+const _eq=(a,b)=>a.length===b.length&&a.every((x,i)=>x===b[i]);
+async function _aesCbcRaw(keyBytes,iv,data){ // AES-CBC sem padding (WebCrypto exige PKCS7: acrescenta um bloco de padding válido)
+  const k=await crypto.subtle.importKey('raw',keyBytes,'AES-CBC',false,['encrypt','decrypt']);
+  const last=data.slice(data.length-16);
+  const padBlk=new Uint8Array(await crypto.subtle.encrypt({name:'AES-CBC',iv:last},k,new Uint8Array(0)));
+  return new Uint8Array(await crypto.subtle.decrypt({name:'AES-CBC',iv},k,_cat(data,padBlk.slice(0,16))));
+}
+async function _aesEcbRaw(keyBytes,data){ // ECB a partir de CBC: D(Ci)=Pi xor C(i-1)
+  const p=await _aesCbcRaw(keyBytes,new Uint8Array(16),data);
+  for(let i=16;i<p.length;i++)p[i]^=data[i-16];
+  return p;
+}
+const _HALG={SHA1:'SHA-1','SHA-1':'SHA-1',SHA256:'SHA-256','SHA-256':'SHA-256',SHA384:'SHA-384','SHA-384':'SHA-384',SHA512:'SHA-512','SHA-512':'SHA-512'};
+async function officeDecrypt(buf,password){
+  const cf=cfbRead(buf);if(!cf)throw new Error('O arquivo não é uma planilha protegida por senha.');
+  const info=cf.get('EncryptionInfo'),pkg=cf.get('EncryptedPackage');
+  if(!info||!pkg)throw new Error('Formato de proteção não reconhecido.');
+  const dv=new DataView(info.buffer,info.byteOffset,info.byteLength);
+  const vMaj=dv.getUint16(0,true),vMin=dv.getUint16(2,true);
+  const pv=new DataView(pkg.buffer,pkg.byteOffset,pkg.byteLength);
+  const size=pv.getUint32(0,true)+pv.getUint32(4,true)*4294967296;const enc=pkg.subarray(8);
+  const pw=_utf16(String(password));
+  if(vMaj===4&&vMin===4){ // Agile (Excel 2010+)
+    const xml=new TextDecoder().decode(info.subarray(8));
+    const doc=new DOMParser().parseFromString(xml,'application/xml');
+    const kd=doc.getElementsByTagName('keyData')[0];
+    const ek=[...doc.getElementsByTagName('*')].find(e=>e.localName==='encryptedKey'&&e.getAttribute('spinCount'));
+    if(!kd||!ek)throw new Error('Proteção do arquivo não suportada.');
+    const A=(e,n)=>e.getAttribute(n);
+    const halg=_HALG[A(ek,'hashAlgorithm')],spin=Number(A(ek,'spinCount')),kb=Number(A(ek,'keyBits'))/8,salt=_b64(A(ek,'saltValue'));
+    let h=await _hash(halg,_cat(salt,pw));
+    for(let i=0;i<spin;i++)h=await _hash(halg,_cat(_le32(i),h));
+    const derive=async blk=>_fit(await _hash(halg,_cat(h,new Uint8Array(blk))),kb,0x36);
+    const vIn=await _aesCbcRaw(await derive([0xfe,0xa7,0xd2,0x76,0x3b,0x4b,0x9e,0x79]),salt,_b64(A(ek,'encryptedVerifierHashInput')));
+    const vHash=await _aesCbcRaw(await derive([0xd7,0xaa,0x0f,0x6d,0x30,0x61,0x34,0x4e]),salt,_b64(A(ek,'encryptedVerifierHashValue')));
+    const calc=await _hash(halg,vIn.slice(0,Number(A(ek,'saltSize'))||16));
+    if(!_eq(calc,vHash.slice(0,calc.length)))throw new Error('Senha incorreta.');
+    const key=(await _aesCbcRaw(await derive([0x14,0x6e,0x0b,0xe7,0xab,0xac,0xd0,0xd6]),salt,_b64(A(ek,'encryptedKeyValue')))).slice(0,kb);
+    const dSalt=_b64(A(kd,'saltValue')),dAlg=_HALG[A(kd,'hashAlgorithm')],bs=Number(A(kd,'blockSize'))||16;
+    const out=new Uint8Array(enc.length);
+    for(let s=0,o=0;o<enc.length;s++,o+=4096){
+      const seg=enc.subarray(o,Math.min(o+4096,enc.length));
+      const iv=_fit(await _hash(dAlg,_cat(dSalt,_le32(s))),bs,0x36);
+      out.set(await _aesCbcRaw(key,iv,seg.length%16?_fit(seg,Math.ceil(seg.length/16)*16,0):seg).then(x=>x.slice(0,seg.length)),o);
+    }
+    return out.slice(0,size);
+  }
+  if((vMaj===3||vMaj===4)&&vMin===2){ // Standard (AES-128/256 + SHA-1)
+    const hSize=dv.getUint32(8,true),hOff=12,keyBits=dv.getUint32(hOff+16,true)||128;
+    const vo=hOff+hSize;const saltSize=dv.getUint32(vo,true),salt=info.slice(vo+4,vo+4+saltSize);
+    const encVer=info.slice(vo+20,vo+36),encVerHash=info.slice(vo+40,vo+72);
+    let h=await _hash('SHA-1',_cat(salt,pw));
+    for(let i=0;i<50000;i++)h=await _hash('SHA-1',_cat(_le32(i),h));
+    const hf=await _hash('SHA-1',_cat(h,_le32(0)));
+    const b1=new Uint8Array(64).fill(0x36),b2=new Uint8Array(64).fill(0x5c);for(let i=0;i<hf.length;i++){b1[i]^=hf[i];b2[i]^=hf[i]}
+    const key=_cat(await _hash('SHA-1',b1),await _hash('SHA-1',b2)).slice(0,keyBits/8);
+    const ver=await _aesEcbRaw(key,encVer),verHash=await _aesEcbRaw(key,encVerHash);
+    if(!_eq(await _hash('SHA-1',ver),verHash.slice(0,20)))throw new Error('Senha incorreta.');
+    const padded=enc.length%16?_fit(enc,Math.ceil(enc.length/16)*16,0):enc;
+    return(await _aesEcbRaw(key,padded)).slice(0,size);
+  }
+  throw new Error('Tipo de proteção não suportado (versão '+vMaj+'.'+vMin+').');
+}
+function isEncryptedOffice(buf){const u=new Uint8Array(buf,0,8);return u[0]===0xD0&&u[1]===0xCF&&u[2]===0x11&&u[3]===0xE0&&!!cfbRead(buf)?.get('EncryptionInfo')}
+
+function askOficialPassword(msg){
+  return new Promise(res=>{
+    const w=document.createElement('div');w.style.cssText='position:fixed;inset:0;background:rgba(10,30,50,.45);z-index:99999;display:flex;align-items:center;justify-content:center';
+    w.innerHTML=`<form class="card" style="width:min(420px,92vw)"><h3 style="margin-top:0">🔒 Planilha protegida por senha</h3><p style="font-size:13px;color:var(--mut);margin-top:0">${msg||'Digite a senha de abertura da planilha oficial. Ela é usada só neste navegador para abrir o arquivo e não é salva no site nem no Firebase.'}</p><input type="password" id="ofPw" autocomplete="off" style="width:100%;padding:10px;box-sizing:border-box" placeholder="Senha da planilha"><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0"><input type="checkbox" id="ofPwKeep" checked> Lembrar até fechar o navegador</label><div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="btn ghost" id="ofPwCancel">Cancelar</button><button class="btn">Abrir</button></div></form>`;
+    document.body.appendChild(w);const i=w.querySelector('#ofPw');setTimeout(()=>i.focus(),30);
+    w.querySelector('#ofPwCancel').onclick=()=>{w.remove();res(null)};
+    w.querySelector('form').onsubmit=e=>{e.preventDefault();const v=i.value;const keep=w.querySelector('#ofPwKeep').checked;w.remove();res(v?{v,keep}:null)};
+  });
+}
+async function readWorkbookMaybeEncrypted(f){
+  const buf=await f.arrayBuffer();
+  if(!isEncryptedOffice(buf))return XLSX.read(buf,{type:'array'});
+  let saved=null;try{saved=sessionStorage.getItem('sheq_oficial_pw')}catch(e){}
+  let msg='';
+  for(let tent=0;tent<5;tent++){
+    let pw=saved,keep=true;
+    if(!pw){const r=await askOficialPassword(msg);if(!r)throw new Error('Abertura cancelada — a planilha é protegida por senha.');pw=r.v;keep=r.keep;}
+    impMsg.textContent='Abrindo a planilha protegida…';
+    try{const plain=await officeDecrypt(buf,pw);try{if(keep)sessionStorage.setItem('sheq_oficial_pw',pw);else sessionStorage.removeItem('sheq_oficial_pw')}catch(e){}return XLSX.read(plain,{type:'array'});}
+    catch(err){if(err.message!=='Senha incorreta.')throw err;saved=null;try{sessionStorage.removeItem('sheq_oficial_pw')}catch(e){}msg='<b style="color:var(--bad)">Senha incorreta.</b> Tente de novo.';}
+  }
+  throw new Error('Senha incorreta.');
+}
+
 const OFICIAL_KEY='sheq_oficial_sync_v1';
 const FS_DB='sheq_fs_handles',FS_STORE='h';
 function fsDb(){return new Promise((res,rej)=>{const r=indexedDB.open(FS_DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(FS_STORE);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
@@ -1697,7 +1814,7 @@ async function importOfficialFile(f){
   if(!requireEquipmentPassword('atualizar a lista de'))return;
   try{
     impMsg.textContent='Lendo '+f.name+'…';
-    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    const wb=await readWorkbookMaybeEncrypted(f);
     let incoming=readOfficialWorkbook(wb);
     if(!incoming.length)incoming=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(parseImportRow).filter(x=>x.nome);
     if(!incoming.length){impMsg.textContent='Nenhuma linha reconhecida. Confira os nomes das colunas (Equipamento, FLOC, Categoria, Próxima...).';return}
@@ -1765,7 +1882,7 @@ function retNewId(){return'R'+Date.now().toString(36)+Math.random().toString(36)
 function retEquipOpts(){return retData().map(e=>`<option value="${escHtml(e.floc||'')} · ${escHtml(e.nome)}">`).join('')}
 function retAdd(){
   const mes=retMonth();
-  retOrders.push({id:retNewId(),mes,om:'',equipId:'',equip:'',floc:'',cat:'',resp:'',desc:'',dataProg:'',retornou:false,dataRetorno:'',obs:'',criadoEm:new Date().toISOString()});
+  retOrders.push({id:retNewId(),mes,turno:'',om:'',equipId:'',equip:'',floc:'',cat:'',resp:'',desc:'',dataProg:'',retornou:false,dataRetorno:'',obs:'',criadoEm:new Date().toISOString()});
   retSave();retRender();
   setTimeout(()=>{const ins=document.querySelectorAll('#retRows input[data-f="om"]');if(ins.length)ins[ins.length-1].focus()},50);
 }
@@ -1775,7 +1892,7 @@ function retPullMonth(){
   const novos=list.filter(e=>!have.has(e.id));
   if(!novos.length){alert('Nenhum equipamento novo com vencimento em '+mes.split('-').reverse().join('/')+'.');return}
   if(!confirm(`Adicionar ${novos.length} equipamento(s) que vencem em ${mes.split('-').reverse().join('/')}?\nDepois é só preencher o nº da OM e a data programada.`))return;
-  novos.forEach(e=>retOrders.push({id:retNewId(),mes,om:'',equipId:e.id,equip:e.nome||'',floc:e.floc||'',cat:e.cat||'',resp:e.resp||'',desc:'',dataProg:'',retornou:false,dataRetorno:'',obs:'',criadoEm:new Date().toISOString()}));
+  novos.forEach(e=>retOrders.push({id:retNewId(),mes,turno:'',om:'',equipId:e.id,equip:e.nome||'',floc:e.floc||'',cat:e.cat||'',resp:e.resp||'',desc:'',dataProg:'',retornou:false,dataRetorno:'',obs:'',criadoEm:new Date().toISOString()}));
   retSave();retRender();
 }
 function retSet(id,f,v){
@@ -1788,10 +1905,14 @@ function retSet(id,f,v){
   retSave();retRender();
 }
 function retDel(id){const o=retOrders.find(x=>x.id===id);if(!o)return;if(!confirm('Excluir a ordem '+(o.om||'(sem número)')+' do acompanhamento?'))return;retOrders=retOrders.filter(x=>x.id!==id);retSave();retRender()}
-function retCobrarList(){return retOrders.map(o=>({o,s:retStatus(o)})).filter(x=>x.s.k==='cobrar'||x.s.k==='hoje').sort((a,b)=>(b.s.late||0)-(a.s.late||0))}
+const RET_TURNOS=["1 Turno P.B - ZOO","1 Turno P.B - DCP","1 Turno P.A","2 Turno","3 Turno","Utilidades","PRED MEC","PRED ELE"];
+const retTurnoOrd=t=>{const i=RET_TURNOS.indexOf(t);return i<0?99:i};
+function retCobrarList(){return retOrders.map(o=>({o,s:retStatus(o)})).filter(x=>x.s.k==='cobrar'||x.s.k==='hoje').sort((a,b)=>(retTurnoOrd(a.o.turno)-retTurnoOrd(b.o.turno))||((b.s.late||0)-(a.s.late||0)))}
+function retGroupTurno(list){const g=new Map();list.forEach(x=>{const k=x.o.turno||'Sem turno';if(!g.has(k))g.set(k,[]);g.get(k).push(x)});return[...g.entries()]}
 function retCopy(){
   const l=retCobrarList();if(!l.length){alert('Nada para cobrar hoje.');return}
-  const txt='Cobrança de retorno de ordens — '+fmt(retISO(retToday()))+'\n\n'+l.map(({o,s})=>`• OM ${o.om||'s/nº'} — ${o.equip||o.desc||'—'}${o.floc?' ('+o.floc+')':''} — prog. ${fmt(o.dataProg)} — ${s.k==='hoje'?'programada para hoje':s.late+' dia(s) de atraso'}${o.resp?' — resp.: '+o.resp:''}`).join('\n');
+  const linha=({o,s})=>`• OM ${o.om||'s/nº'} — ${o.equip||o.desc||'—'}${o.floc?' ('+o.floc+')':''} — prog. ${fmt(o.dataProg)} — ${s.k==='hoje'?'programada para hoje':s.late+' dia(s) de atraso'}${o.resp?' — resp.: '+o.resp:''}`;
+  const txt='Cobrança de retorno de ordens — '+fmt(retISO(retToday()))+'\n'+retGroupTurno(l).map(([t,arr])=>'\n*'+t+'* ('+arr.length+')\n'+arr.map(linha).join('\n')).join('\n');
   (navigator.clipboard?.writeText(txt)||Promise.reject()).then(()=>alert('Lista copiada. É só colar no Teams, WhatsApp ou e-mail.')).catch(()=>prompt('Copie a lista:',txt));
 }
 function retBadge(){
@@ -1803,17 +1924,19 @@ function retBadge(){
 function retRender(){
   retLoad();retBadge();
   const sec=document.getElementById('retorno');if(!sec||sec.hidden)return;
-  const mes=retMonth(),q=norm(document.getElementById('retQ').value||''),fs=document.getElementById('retFs').value;
+  const mes=retMonth(),q=norm(document.getElementById('retQ').value||''),fs=document.getElementById('retFs').value,ft=document.getElementById('retFt').value;
   const doMes=retOrders.filter(o=>o.mes===mes).map(o=>({o,s:retStatus(o)}));
   const cnt=k=>doMes.filter(x=>k.includes(x.s.k)).length;
   const kp=[['Ordens no mês',doMes.length,'var(--sob)'],['Retornaram no prazo',cnt(['ret']),'var(--ok)'],['Retornaram com atraso',cnt(['retlate']),'var(--warn)'],['Pendentes no prazo',cnt(['prazo','hoje']),'var(--sob)'],['Fora do prazo (cobrar)',cnt(['cobrar']),'var(--bad)'],['Sem data programada',cnt(['semdata']),'var(--mut)']];
   const adh=doMes.length?Math.round(cnt(['ret'])/doMes.length*100):0;
   document.getElementById('retKpis').innerHTML=kp.map(([t,v,c])=>`<div class="card" style="border-top:4px solid ${c};padding:12px 14px"><div style="font-size:12px;color:var(--mut)">${t}</div><div style="font-size:26px;font-weight:700;color:${c}">${v}</div></div>`).join('')+`<div class="card" style="border-top:4px solid var(--ok);padding:12px 14px"><div style="font-size:12px;color:var(--mut)">Aderência (retorno no prazo)</div><div style="font-size:26px;font-weight:700">${adh}%</div></div>`;
   const cob=retCobrarList();
-  document.getElementById('retCobrar').innerHTML=cob.length?`<ul style="margin:6px 0 0;padding-left:18px">${cob.map(({o,s})=>`<li style="margin:4px 0"><b style="color:${s.c}">${s.k==='hoje'?'Hoje':s.late+' d de atraso'}</b> — OM <b>${escHtml(o.om||'s/nº')}</b> · ${escHtml(o.equip||o.desc||'—')}${o.floc?' <span style="color:var(--mut)">('+escHtml(o.floc)+')</span>':''} · prog. ${fmt(o.dataProg)}${o.resp?' · resp.: '+escHtml(o.resp):''}${o.mes!==mes?' <span style="color:var(--mut);font-size:11px">[mês '+o.mes.split('-').reverse().join('/')+']</span>':''}</li>`).join('')}</ul>`:'<p style="margin:6px 0 0;color:var(--ok)">✅ Nada para cobrar hoje.</p>';
+  const cobLi=({o,s})=>`<li style="margin:4px 0"><b style="color:${s.c}">${s.k==='hoje'?'Hoje':s.late+' d de atraso'}</b> — OM <b>${escHtml(o.om||'s/nº')}</b> · ${escHtml(o.equip||o.desc||'—')}${o.floc?' <span style="color:var(--mut)">('+escHtml(o.floc)+')</span>':''} · prog. ${fmt(o.dataProg)}${o.resp?' · resp.: '+escHtml(o.resp):''}${o.mes!==mes?' <span style="color:var(--mut);font-size:11px">[mês '+o.mes.split('-').reverse().join('/')+']</span>':''}</li>`;
+  document.getElementById('retCobrar').innerHTML=cob.length?retGroupTurno(cob).map(([t,arr])=>`<div style="margin-top:10px"><b>🕒 ${escHtml(t)}</b> <span style="color:var(--mut);font-size:12px">(${arr.length})</span><ul style="margin:4px 0 0;padding-left:18px">${arr.map(cobLi).join('')}</ul></div>`).join(''):'<p style="margin:6px 0 0;color:var(--ok)">✅ Nada para cobrar hoje.</p>';
   let rows=doMes;
   if(fs)rows=rows.filter(x=>fs==='pend'?['prazo','hoje','cobrar','semdata'].includes(x.s.k):fs==='ret'?['ret','retlate'].includes(x.s.k):x.s.k===fs);
-  if(q)rows=rows.filter(({o})=>norm([o.om,o.equip,o.floc,o.resp,o.desc,o.obs].join(' ')).includes(q));
+  if(ft)rows=rows.filter(({o})=>(o.turno||'Sem turno')===ft);
+  if(q)rows=rows.filter(({o})=>norm([o.om,o.equip,o.floc,o.resp,o.desc,o.obs,o.turno].join(' ')).includes(q));
   const ord={cobrar:0,hoje:1,semdata:2,prazo:3,retlate:4,ret:5};
   rows.sort((a,b)=>(ord[a.s.k]-ord[b.s.k])||String(a.o.dataProg||'9').localeCompare(String(b.o.dataProg||'9')));
   const inp=(o,f,type='text',extra='')=>`<input type="${type}" data-f="${f}" value="${escHtml(o[f]||'')}" onchange="retSet('${o.id}','${f}',this.value)" ${extra} style="width:100%;min-width:${type==='date'?'130px':'90px'}">`;
@@ -1823,19 +1946,29 @@ function retRender(){
     <td>${o.cat?`<span class="badge">${escHtml(o.cat)}</span>`:''}</td>
     <td>${inp(o,'desc','text','placeholder="Atividade"')}</td>
     <td>${inp(o,'resp','text','placeholder="Responsável"')}</td>
+    <td><select onchange="retSet('${o.id}','turno',this.value)" style="min-width:150px"><option value="">—</option>${RET_TURNOS.map(t=>`<option${o.turno===t?' selected':''}>${t}</option>`).join('')}</select></td>
     <td>${inp(o,'dataProg','date')}</td>
     <td style="text-align:center"><input type="checkbox" ${o.retornou?'checked':''} onchange="retSet('${o.id}','retornou',this.checked)" style="width:18px;height:18px"></td>
     <td>${o.retornou?inp(o,'dataRetorno','date'):'<span style="color:var(--mut)">—</span>'}</td>
     <td><b style="color:${s.c};white-space:nowrap">${s.t}</b></td>
     <td>${inp(o,'obs','text','placeholder="Obs."')}</td>
-    <td><button class="btn ghost" type="button" title="Excluir" onclick="retDel('${o.id}')">✕</button></td></tr>`).join(''):`<tr><td colspan="11" style="text-align:center;color:var(--mut);padding:18px">Nenhuma ordem neste mês. Use <b>+ Nova ordem</b> ou <b>Puxar vencimentos do mês</b>.</td></tr>`;
+    <td><button class="btn ghost" type="button" title="Excluir" onclick="retDel('${o.id}')">✕</button></td></tr>`).join(''):`<tr><td colspan="12" style="text-align:center;color:var(--mut);padding:18px">Nenhuma ordem neste mês. Use <b>+ Nova ordem</b> ou <b>Puxar vencimentos do mês</b>.</td></tr>`;
   document.getElementById('retEquipList').innerHTML=retEquipOpts();
 }
 function retExport(){
   if(!window.XLSX){alert('Biblioteca Excel não carregada.');return}
-  const mes=retMonth();const rows=retOrders.filter(o=>o.mes===mes).map(o=>{const s=retStatus(o);return{'Mês':mes.split('-').reverse().join('/'),'OM':o.om,'Equipamento':o.equip,'FLOC':o.floc,'Cat.':o.cat,'Atividade':o.desc,'Responsável':o.resp,'Data programada':fmt(o.dataProg),'Retornou':o.retornou?'Sim':'Não','Data retorno':o.dataRetorno?fmt(o.dataRetorno):'','Situação':s.t,'Obs.':o.obs}});
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Retorno de Ordens');XLSX.writeFile(wb,`Retorno_Ordens_${mes}.xlsx`);
+  const mes=retMonth();
+  const linha=o=>{const s=retStatus(o);return{'Mês':o.mes.split('-').reverse().join('/'),'Turno':o.turno||'Sem turno','OM':o.om,'Equipamento':o.equip,'FLOC':o.floc,'Cat.':o.cat,'Atividade':o.desc,'Responsável':o.resp,'Data programada':fmt(o.dataProg),'Retornou':o.retornou?'Sim':'Não','Data retorno':o.dataRetorno?fmt(o.dataRetorno):'','Dias de atraso':s.late||'','Situação':s.t,'Obs.':o.obs}};
+  const doMes=retOrders.filter(o=>o.mes===mes).sort((a,b)=>(retTurnoOrd(a.turno)-retTurnoOrd(b.turno))||String(a.dataProg||'9').localeCompare(String(b.dataProg||'9')));
+  const cob=retCobrarList().map(x=>x.o);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(doMes.map(linha)),'Retorno '+mes);
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cob.length?cob.map(linha):[{'Situação':'Nada para cobrar hoje'}]),'Cobrar hoje por turno');
+  const res=[];RET_TURNOS.concat(['Sem turno']).forEach(t=>{const l=doMes.filter(o=>(o.turno||'Sem turno')===t);if(!l.length)return;const st=l.map(retStatus);res.push({'Turno':t,'Ordens':l.length,'Retornou no prazo':st.filter(x=>x.k==='ret').length,'Retornou com atraso':st.filter(x=>x.k==='retlate').length,'Pendentes no prazo':st.filter(x=>x.k==='prazo'||x.k==='hoje').length,'Fora do prazo':st.filter(x=>x.k==='cobrar').length,'Sem data prog.':st.filter(x=>x.k==='semdata').length})});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(res.length?res:[{'Turno':'—'}]),'Resumo por turno');
+  XLSX.writeFile(wb,`Retorno_Ordens_${mes}.xlsx`);
 }
+
 window.sheOnSiteKeyRemote=(key)=>{if(key===RET_KEY)retRender();if(key==='sheq_oficial_sync_v1'&&window.oficialInfoRender)oficialInfoRender();};
 retLoad();setTimeout(retBadge,300);
 setInterval(()=>{retBadge();},10*60*1000); // vira o dia com a página aberta
