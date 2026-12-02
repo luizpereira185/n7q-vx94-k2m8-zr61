@@ -486,14 +486,16 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
     <button class="btn ghost" type="button" onclick="retExport()">Exportar Excel</button>
   </div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px" id="retKpis"></div>
+  <div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><h3 style="margin:0">📊 Retorno por turno — mês selecionado</h3><div id="retChartLeg" style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px"></div></div><div id="retChart" style="margin-top:12px"></div></div>
   <div class="card" style="margin-top:14px;border-left:5px solid var(--bad)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">📞 Cobrar hoje</h3><button class="btn ghost" type="button" onclick="retCopy()">Copiar lista de cobrança</button></div>
     <div style="font-size:12px;color:var(--mut)">Ordens sem retorno com data programada vencida (de qualquer mês) e as programadas para hoje.</div>
     <div id="retCobrar"></div>
   </div>
   <datalist id="retEquipList"></datalist>
+  <div id="retBulk" style="display:none;margin-top:14px;padding:10px 14px;border-radius:10px;background:#fdecec;border:1px solid #f3b4b4;align-items:center;gap:12px;flex-wrap:wrap"><b id="retBulkTxt"></b><button class="btn" type="button" style="background:var(--bad)" onclick="retDelSelected()">🗑 Excluir selecionadas</button><button class="btn ghost" type="button" onclick="retSelClear()">Limpar seleção</button></div>
   <div class="tablewrap" style="margin-top:14px"><table>
-    <thead><tr><th>OM</th><th>Equipamento</th><th>Cat.</th><th>Atividade</th><th>Responsável</th><th>Turno</th><th>Data prog.</th><th>Retornou?</th><th>Data retorno</th><th>Situação</th><th>Obs.</th><th></th></tr></thead>
+    <thead><tr><th style="width:34px"><input type="checkbox" id="retSelAll" title="Selecionar todas as linhas filtradas" onchange="retSelAllToggle(this.checked)" style="width:17px;height:17px"></th><th>OM</th><th>Equipamento</th><th>Cat.</th><th>Atividade</th><th>Responsável</th><th>Turno</th><th>Data prog.</th><th>Retornou?</th><th>Data retorno</th><th>Situação</th><th>Obs.</th><th></th></tr></thead>
     <tbody id="retRows"></tbody></table></div>
 </section>
 
@@ -2072,6 +2074,34 @@ function retSet(id,f,v){
   }else o[f]=v;
   retSave();retRender();
 }
+let retSel=new Set(),retVisible=[];
+function retSelToggle(id,on){on?retSel.add(id):retSel.delete(id);retRender();}
+function retSelAllToggle(on){retVisible.forEach(id=>on?retSel.add(id):retSel.delete(id));retRender();}
+function retSelClear(){retSel.clear();retRender();}
+function retBulkUpdate(){
+  const ids=new Set(retOrders.map(o=>o.id));[...retSel].forEach(id=>{if(!ids.has(id))retSel.delete(id)});
+  const n=retSel.size,b=document.getElementById('retBulk');if(b){b.style.display=n?'flex':'none';document.getElementById('retBulkTxt').textContent=n+' ordem(ns) selecionada(s)';}
+  const all=document.getElementById('retSelAll');if(all){const vis=retVisible.filter(id=>retSel.has(id)).length;all.checked=retVisible.length>0&&vis===retVisible.length;all.indeterminate=vis>0&&vis<retVisible.length;}
+}
+function retDelSelected(){
+  const n=retSel.size;if(!n)return;
+  if(!confirm(`Excluir ${n} ordem(ns) selecionada(s) do acompanhamento?\nEsta ação não pode ser desfeita.`))return;
+  retOrders=retOrders.filter(o=>!retSel.has(o.id));retSel.clear();retSave();retRender();toast(n+' ordem(ns) excluída(s).');
+}
+const RET_CHART_SER=[['ret','Retornou no prazo','var(--ok)'],['retlate','Retornou com atraso','var(--warn)'],['prazo','Pendente no prazo','var(--sob)'],['cobrar','Fora do prazo (cobrar)','var(--bad)'],['semdata','Sem data programada','#9aa9b5']];
+function retChart(doMes){
+  const el=document.getElementById('retChart');if(!el)return;
+  document.getElementById('retChartLeg').innerHTML=RET_CHART_SER.map(([,l,c])=>`<span style="display:flex;align-items:center;gap:5px"><i style="width:11px;height:11px;border-radius:3px;background:${c};display:inline-block"></i>${l}</span>`).join('');
+  const g=new Map();doMes.forEach(({o,s})=>{const t=o.turno||'Sem turno';if(!g.has(t))g.set(t,{});const k=s.k==='hoje'?'prazo':s.k;g.get(t)[k]=(g.get(t)[k]||0)+1});
+  const order=RET_TURNOS.concat(['Sem turno']).filter(t=>g.has(t));
+  if(!order.length){el.innerHTML='<p style="color:var(--mut);margin:0">Sem ordens no mês selecionado.</p>';return}
+  const max=Math.max(...order.map(t=>Object.values(g.get(t)).reduce((a,b)=>a+b,0)));
+  el.innerHTML=order.map(t=>{const r=g.get(t),tot=Object.values(r).reduce((a,b)=>a+b,0),ok=r.ret||0,pct=Math.round(ok/tot*100);
+    return`<div style="display:grid;grid-template-columns:170px 1fr 190px;gap:10px;align-items:center;margin:7px 0;font-size:13px">
+      <b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${escHtml(t)}">${escHtml(t)}</b>
+      <div style="display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--panel2);width:${Math.max(6,tot/max*100)}%">${RET_CHART_SER.map(([k,l,c])=>r[k]?`<div title="${l}: ${r[k]}" style="flex:${r[k]};background:${c};color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden">${r[k]}</div>`:'').join('')}</div>
+      <span style="color:var(--mut);white-space:nowrap">${tot} ordens · <b style="color:${pct>=80?'var(--ok)':pct>=50?'var(--warn)':'var(--bad)'}">${pct}%</b> no prazo</span></div>`}).join('');
+}
 function retDel(id){const o=retOrders.find(x=>x.id===id);if(!o)return;if(!confirm('Excluir a ordem '+(o.om||'(sem número)')+' do acompanhamento?'))return;retOrders=retOrders.filter(x=>x.id!==id);retSave();retRender()}
 const RET_TURNOS=["1 Turno P.B - ZOO","1 Turno P.B - DCP","1 Turno P.A","2 Turno","3 Turno","Utilidades","PRED MEC","PRED ELE"];
 const retTurnoOrd=t=>{const i=RET_TURNOS.indexOf(t);return i<0?99:i};
@@ -2109,7 +2139,8 @@ function retRender(){
   const ord={cobrar:0,hoje:1,semdata:2,prazo:3,retlate:4,ret:5};
   rows.sort((a,b)=>(ord[a.s.k]-ord[b.s.k])||String(a.o.dataProg||'9').localeCompare(String(b.o.dataProg||'9')));
   const inp=(o,f,type='text',extra='')=>`<input type="${type}" data-f="${f}" value="${escHtml(o[f]||'')}" onchange="retSet('${o.id}','${f}',this.value)" ${extra} style="width:100%;min-width:${type==='date'?'130px':'90px'}">`;
-  document.getElementById('retRows').innerHTML=rows.length?rows.map(({o,s})=>`<tr>
+  document.getElementById('retRows').innerHTML=rows.length?rows.map(({o,s})=>`<tr${retSel.has(o.id)?' style="background:#fff4f4"':''}>
+    <td><input type="checkbox" ${retSel.has(o.id)?'checked':''} onchange="retSelToggle('${o.id}',this.checked)" style="width:17px;height:17px"></td>
     <td>${inp(o,'om','text','placeholder="Nº OM"')}</td>
     <td style="min-width:260px;max-width:380px">${o.equip?`<div style="white-space:normal;line-height:1.3;font-size:13px">${o.floc&&o.floc.trim()!=='-'?'<b>'+escHtml(o.floc)+'</b> · ':''}${escHtml(o.equip)} <a href="#" title="Trocar equipamento" style="text-decoration:none" onclick="this.parentNode.nextElementSibling.hidden=false;this.parentNode.nextElementSibling.focus();return false">✎</a></div>`:''}<input list="retEquipList" ${o.equip?'hidden':''} value="" placeholder="Equipamento ou FLOC" onchange="retSet('${o.id}','equipTxt',this.value)" style="width:100%;margin-top:4px"></td>
     <td>${o.cat?`<span class="badge">${escHtml(o.cat)}</span>`:''}</td>
@@ -2121,7 +2152,8 @@ function retRender(){
     <td>${o.retornou?inp(o,'dataRetorno','date'):'<span style="color:var(--mut)">—</span>'}</td>
     <td><b style="color:${s.c};white-space:nowrap">${s.t}</b></td>
     <td>${inp(o,'obs','text','placeholder="Obs."')}</td>
-    <td><button class="btn ghost" type="button" title="Excluir" onclick="retDel('${o.id}')">✕</button></td></tr>`).join(''):`<tr><td colspan="12" style="text-align:center;color:var(--mut);padding:18px">Nenhuma ordem neste mês. Use <b>+ Nova ordem</b> ou <b>Puxar vencimentos do mês</b>.</td></tr>`;
+    <td><button class="btn ghost" type="button" title="Excluir" onclick="retDel('${o.id}')">✕</button></td></tr>`).join(''):`<tr><td colspan="13" style="text-align:center;color:var(--mut);padding:18px">Nenhuma ordem neste mês. Use <b>+ Nova ordem</b> ou <b>Puxar vencimentos do mês</b>.</td></tr>`;
+  retVisible=rows.map(x=>x.o.id);retBulkUpdate();retChart(doMes);
   document.getElementById('retEquipList').innerHTML=retEquipOpts();
 }
 function retExport(){
