@@ -390,7 +390,8 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
   <button data-t="hist">Histórico de Equipamentos</button>
   <button data-t="hh">HH Planejado × Realizado</button>
   <button data-t="cert">Certificados</button>
-  <button data-t="import">Importar planilha</button>
+  <button data-t="retorno">Retorno de Ordens</button>
+  <button data-t="import">Planilha oficial</button>
   <button data-t="iris">Report IRIS</button>
   <button data-t="config">Conexão Firebase</button>
   <button data-t="budget">BUDGET</button>
@@ -398,6 +399,8 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
 <main>
 
 <section id="painel">
+  <div class="note" id="retPainelAlert" hidden style="background:#fdecec;border-color:#f3b4b4;color:#8a1c1c"></div>
+  <div class="note" id="oficialPainelAlert" hidden></div>
   <div class="note">Base oficial carregada: 819 equipamentos SHE, 329 equipamentos QUA e 441 equipamentos SOB. Total: 1.589 registros. Os dados de última execução, próxima manutenção, frequência, responsável, fornecedor e evidência SAP foram trazidos das abas SHE, QUA e SOB. Certificados somente entram quando cadastrados nesta tela.</div>
   <div class="filterbar" id="catFilters">
     <button class="filterbtn on" data-catfilter="TODOS">Todos</button>
@@ -450,12 +453,43 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
 </section>
 
 <section id="import" hidden>
-  <div class="note">Base carregada da planilha <b>Equipamentos SHE.xlsx</b>. As abas SHE, QUA e SOB foram consolidadas no painel. Você também pode importar uma planilha para <b>atualizar</b> a base: ela mostra um resumo antes de gravar e não apaga nada (certificados, PDFs e histórico são mantidos).</div>
-  <label class="drop" style="display:block">
-    <input type="file" id="xfile" accept=".xlsx,.xls,.csv" hidden>
-    📄 Clique para escolher a planilha (.xlsx)
+  <div class="note">A base é atualizada pela <b>planilha oficial de gestão (SHEQ MK - OFC)</b> do SharePoint. O site <b>só lê</b> a planilha, nunca altera o arquivo. Antes de gravar, mostra um resumo do que mudou. Nada é apagado: certificados, PDFs, histórico e observações são mantidos.</div>
+  <div class="card">
+    <h3 style="margin-top:0">Sincronizar com a planilha oficial</h3>
+    <p style="color:var(--mut);font-size:13px;margin-top:0">Para funcionar sempre com a versão mais nova, sincronize a pasta do SharePoint no seu computador (botão <b>Sincronizar</b> ou <b>Adicionar atalho a Meus arquivos</b> no SharePoint). Na primeira vez, escolha o arquivo nessa pasta. Depois, um clique em <b>Atualizar</b> relê o mesmo arquivo (Chrome/Edge no computador).</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn" type="button" onclick="oficialAtualizar()">🔄 Atualizar da planilha oficial</button>
+      <button class="btn ghost" type="button" id="oficialTrocar" hidden onclick="oficialAtualizar(true)">Trocar arquivo</button>
+      <span id="oficialHandle" style="color:var(--mut);font-size:12px"></span>
+    </div>
+    <p id="oficialInfo" style="font-size:13px;margin-bottom:0"></p>
+  </div>
+  <label class="drop" style="display:block;margin-top:14px">
+    <input type="file" id="xfile" accept=".xlsx,.xlsb,.xlsm,.xls,.csv" hidden>
+    📄 Ou clique aqui para escolher uma planilha manualmente (.xlsx / .xlsb)
   </label>
   <div id="impMsg" style="margin-top:14px;color:var(--mut)"></div>
+</section>
+
+<section id="retorno" hidden>
+  <div class="tools" style="align-items:center">
+    <label style="font-size:13px;color:var(--mut)">Mês <input type="month" id="retMes" onchange="retRender()"></label>
+    <input id="retQ" placeholder="Buscar OM, equipamento, FLOC, responsável…" oninput="retRender()" style="flex:1;min-width:220px">
+    <select id="retFs" onchange="retRender()"><option value="">Todas as situações</option><option value="pend">Pendentes (sem retorno)</option><option value="cobrar">Fora do prazo · cobrar</option><option value="hoje">Programadas para hoje</option><option value="prazo">No prazo</option><option value="semdata">Sem data programada</option><option value="ret">Retornadas</option><option value="retlate">Retornadas com atraso</option></select>
+    <button class="btn" type="button" onclick="retAdd()">+ Nova ordem</button>
+    <button class="btn ghost" type="button" onclick="retPullMonth()" title="Adiciona os equipamentos com próxima manutenção no mês selecionado">Puxar vencimentos do mês</button>
+    <button class="btn ghost" type="button" onclick="retExport()">Exportar Excel</button>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px" id="retKpis"></div>
+  <div class="card" style="margin-top:14px;border-left:5px solid var(--bad)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h3 style="margin:0">📞 Cobrar hoje</h3><button class="btn ghost" type="button" onclick="retCopy()">Copiar lista de cobrança</button></div>
+    <div style="font-size:12px;color:var(--mut)">Ordens sem retorno com data programada vencida (de qualquer mês) e as programadas para hoje.</div>
+    <div id="retCobrar"></div>
+  </div>
+  <datalist id="retEquipList"></datalist>
+  <div class="tablewrap" style="margin-top:14px"><table>
+    <thead><tr><th>OM</th><th>Equipamento</th><th>Cat.</th><th>Atividade</th><th>Responsável</th><th>Data prog.</th><th>Retornou?</th><th>Data retorno</th><th>Situação</th><th>Obs.</th><th></th></tr></thead>
+    <tbody id="retRows"></tbody></table></div>
 </section>
 
 
@@ -1002,8 +1036,8 @@ function impGet(r,test){for(const k of Object.keys(r)){if(test(norm(k)))return r
 function parseImportRow(r){
   const g=(...ks)=>impGet(r,n=>ks.includes(n));
   const hh=Number(String(g('hh atividade','hh','horas atividade','hh planejado')).replace(',','.'))||0;
-  return{nome:String(g('equipamento','descricao','nome')).trim(),floc:String(g('floc','local de instalacao')).trim(),
-    cat:String(g('categoria','cat')).toUpperCase().trim().slice(0,3),ult:toISO(g('ultima','ultima execucao')),prox:toISO(g('proxima','proxima execucao','vencimento')),
+  return{nome:String(g('equipamento','descricao','nome')).trim(),floc:String(g('floc','local de instalacao','tag / floc','tag/floc')).trim(),
+    cat:String(g('categoria','cat')).toUpperCase().trim().slice(0,3),ult:toISO(g('ultima','ultima execucao','ultima manutencao','data ultima','ultima data')),prox:toISO(g('proxima','proxima execucao','proxima manutencao','vencimento','data proxima','proxima data')),
     resp:String(g('responsavel')).trim(),forn:String(g('fornecedor')).trim(),plano:String(g('plano','plano sap','numero do plano','n plano')).trim(),
     hhAtividade:hh,tipoAtividade:String(g('tipo atividade','disciplina')).trim(),evidenciaSAP:String(impGet(r,n=>n.startsWith('evidencia')||n==='om'||n==='certificado')).trim()};
 }
@@ -1078,22 +1112,10 @@ function applyImportPlan(){
     const created={id:`${x.cat}-${String(nums[x.cat]).padStart(4,'0')}`,certs:[],history:[],correctiveActions:[],nome:x.nome,floc:x.floc,cat:x.cat,ult:x.ult,prox:x.prox,estrategia:'',customMeses:'',resp:x.resp,forn:x.forn,plano:/\d/.test(x.plano)?x.plano:'',hhAtividade:x.hhAtividade||0,tipoAtividade:x.tipoAtividade,evidenciaSAP:x.evidenciaSAP,obs:''};
     data.push(created);recordEquipmentMovement('Inclusão',created);
   });
-  importPlan=null;persistData();render();
+  if(window.oficialMarkApplied)oficialMarkApplied(plan);importPlan=null;persistData();render();
   impMsg.innerHTML=`✅ Atualização aplicada: <b>${plan.updates.length}</b> equipamentos atualizados e <b>${plan.created.length}</b> adicionados. Nada foi apagado. Confira o selo do Firebase (verde = salvo na nuvem).`;
 }
-document.getElementById('xfile').addEventListener('change',async ev=>{
-  const f=ev.target.files[0];if(!f)return;
-  if(!requireEquipmentPassword('atualizar a lista de')){ev.target.value='';return;}
-  try{
-    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
-    const rowsX=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
-    const incoming=rowsX.map(parseImportRow).filter(x=>x.nome);
-    if(!incoming.length){impMsg.textContent='Nenhuma linha reconhecida. Confira os nomes das colunas (Equipamento, FLOC, Categoria...).';ev.target.value='';return}
-    importPlan=planMergeImport(incoming);
-    renderImportPreview(importPlan,f.name);
-  }catch(err){console.error(err);impMsg.textContent='Erro ao ler a planilha: '+(err.message||err)}
-  ev.target.value='';
-});
+document.getElementById('xfile').addEventListener('change',async ev=>{const f=ev.target.files[0];ev.target.value='';if(f)await importOfficialFile(f);});
 
 /* ===== BACKUP COMPLETO DO SITE (Excel + JSON) ===== */
 const BACKUP_KEY='sheq_last_backup_v1';
@@ -1397,7 +1419,9 @@ function render(){kpis();rows();certs();if(!document.getElementById('iris').hidd
 initIrisYears();
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));
-  ['painel','equip','hist','hh','cert','import','iris','config','budget'].forEach(s=>document.getElementById(s).hidden=s!==b.dataset.t);
+  ['painel','equip','hist','hh','cert','retorno','import','iris','config','budget'].forEach(s=>document.getElementById(s).hidden=s!==b.dataset.t);
+  if(b.dataset.t==='retorno') retRender();
+  if(b.dataset.t==='import') oficialInfoRender();
   if(b.dataset.t==='iris') renderIRIS();
   if(b.dataset.t==='cert') certs();
   if(b.dataset.t==='budget') budgetRender();
@@ -1645,6 +1669,178 @@ window.addEventListener('resize',()=>{if(!document.getElementById('budget').hidd
 </script>
 
 
+<script>
+/* ===== PLANILHA OFICIAL (SharePoint sincronizado pelo OneDrive) — leitura somente ===== */
+const OFICIAL_KEY='sheq_oficial_sync_v1';
+const FS_DB='sheq_fs_handles',FS_STORE='h';
+function fsDb(){return new Promise((res,rej)=>{const r=indexedDB.open(FS_DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(FS_STORE);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function fsGet(){try{const db=await fsDb();return await new Promise(res=>{const t=db.transaction(FS_STORE).objectStore(FS_STORE).get('oficial');t.onsuccess=()=>res(t.result||null);t.onerror=()=>res(null)})}catch(e){return null}}
+async function fsPut(h){try{const db=await fsDb();await new Promise(res=>{const t=db.transaction(FS_STORE,'readwrite');t.objectStore(FS_STORE).put(h,'oficial');t.oncomplete=res;t.onerror=res})}catch(e){}}
+const OFICIAL_TYPES=[{description:'Planilha Excel',accept:{'application/vnd.ms-excel':['.xlsx','.xlsb','.xlsm','.xls']}}];
+// Lê todas as abas, acha a linha de cabeçalho e usa o nome da aba (SHE/QUA/SOB) como categoria quando não houver coluna.
+function readOfficialWorkbook(wb){
+  const out=[];
+  for(const sn of wb.SheetNames){
+    const grid=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
+    let h=-1;
+    for(let i=0;i<Math.min(grid.length,30);i++){const c=(grid[i]||[]).map(v=>norm(v));
+      if(c.some(v=>['equipamento','descricao','nome','descricao do equipamento'].includes(v))&&c.some(v=>v==='floc'||v.startsWith('local de instal')||v.startsWith('proxima')||v==='categoria'||v==='tag')){h=i;break}}
+    if(h<0)continue;
+    const heads=[];(grid[h]||[]).forEach((v,i)=>{let k=String(v).trim()||('col'+i);while(heads.includes(k))k+='_';heads.push(k)});
+    const sc=['SHE','QUA','SOB'].find(c=>norm(sn).toUpperCase().startsWith(c))||'';
+    for(let r=h+1;r<grid.length;r++){const row=grid[r]||[];if(!row.some(v=>String(v).trim()))continue;
+      const o={};heads.forEach((k,i)=>o[k]=row[i]??'');const x=parseImportRow(o);if(!x.cat&&sc)x.cat=sc;if(x.nome)out.push(x);}
+  }
+  return out;
+}
+async function importOfficialFile(f){
+  if(!requireEquipmentPassword('atualizar a lista de'))return;
+  try{
+    impMsg.textContent='Lendo '+f.name+'…';
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    let incoming=readOfficialWorkbook(wb);
+    if(!incoming.length)incoming=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''}).map(parseImportRow).filter(x=>x.nome);
+    if(!incoming.length){impMsg.textContent='Nenhuma linha reconhecida. Confira os nomes das colunas (Equipamento, FLOC, Categoria, Próxima...).';return}
+    importPlan=planMergeImport(incoming);importPlan.fileName=f.name;importPlan.fileDate=f.lastModified||0;
+    renderImportPreview(importPlan,f.name);
+  }catch(err){console.error(err);impMsg.textContent='Erro ao ler a planilha: '+(err.message||err)}
+}
+async function oficialAtualizar(trocar=false){
+  if(!window.showOpenFilePicker){document.getElementById('xfile').click();return}
+  try{
+    let h=trocar?null:await fsGet();
+    if(h){let p=await h.queryPermission({mode:'read'});if(p!=='granted')p=await h.requestPermission({mode:'read'});if(p!=='granted')h=null;}
+    if(!h){[h]=await window.showOpenFilePicker({types:OFICIAL_TYPES,multiple:false});await fsPut(h);}
+    await importOfficialFile(await h.getFile());oficialInfoRender();
+  }catch(err){if(err?.name==='AbortError')return;console.warn(err);
+    if(err?.name==='NotFoundError'){alert('O arquivo salvo não foi encontrado (pode ter sido movido ou renomeado). Escolha de novo.');return oficialAtualizar(true)}
+    impMsg.textContent='Não foi possível abrir a planilha: '+(err.message||err);}
+}
+function oficialMarkApplied(plan){
+  try{localStorage.setItem(OFICIAL_KEY,JSON.stringify({arquivo:plan.fileName||'',arquivoModificado:plan.fileDate||0,aplicadoEm:Date.now(),atualizados:plan.updates.length,novos:plan.created.length}))}catch(e){}
+  oficialInfoRender();
+}
+async function oficialInfoRender(){
+  let s=null;try{s=JSON.parse(localStorage.getItem(OFICIAL_KEY)||'null')}catch(e){}
+  const h=await fsGet();
+  const el=document.getElementById('oficialInfo');
+  const dias=s?Math.floor((Date.now()-s.aplicadoEm)/86400000):null;
+  const quando=s?new Date(s.aplicadoEm).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}):'';
+  if(el)el.innerHTML=s?`Última atualização: <b>${quando}</b> — arquivo <b>${escHtml(s.arquivo)}</b>${s.arquivoModificado?' (salvo no SharePoint em '+new Date(s.arquivoModificado).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+')':''} · ${s.atualizados} atualizados, ${s.novos} novos.${dias>=7?' <b style="color:var(--warn)">Já faz '+dias+' dias — atualize.</b>':''}`:'Ainda não foi feita nenhuma atualização pela planilha oficial.';
+  const t=document.getElementById('oficialTrocar');if(t)t.hidden=!(h&&window.showOpenFilePicker);
+  const n=document.getElementById('oficialHandle');if(n)n.textContent=h&&window.showOpenFilePicker?'Arquivo vinculado: '+h.name:'';
+  const pa=document.getElementById('oficialPainelAlert');
+  if(pa){pa.hidden=!(dias===null||dias>=7);pa.innerHTML=`📄 Planilha oficial ${dias===null?'ainda não sincronizada':'atualizada há '+dias+' dias'}. <a href="#" onclick="document.querySelector('#tabs button[data-t=import]').click();return false">Atualizar agora</a>`;}
+}
+setTimeout(oficialInfoRender,400);
+</script>
+
+<script>
+/* ===== RETORNO DE ORDENS — acompanhamento mensal e cobrança diária ===== */
+const RET_KEY='sheq_retorno_ordens_v1';
+let retOrders=[];
+function retData(){try{return Array.isArray(data)?data:(window.data||[])}catch(e){return window.data||[]}}
+function retLoad(){try{const v=JSON.parse(localStorage.getItem(RET_KEY)||'[]');retOrders=Array.isArray(v)?v:[]}catch(e){retOrders=[]}}
+function retSave(){localStorage.setItem(RET_KEY,JSON.stringify(retOrders));retBadge();}
+function retToday(){const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
+function retISO(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function retParse(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||''))return null;const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)}
+function retDiff(a,b){return Math.round((a-b)/86400000)}
+function retStatus(o){
+  const t=retToday(),p=retParse(o.dataProg);
+  if(o.retornou){
+    const r=retParse(o.dataRetorno);
+    if(!p||!r)return{k:'ret',t:'Retornou',c:'var(--ok)'};
+    const late=retDiff(r,p);
+    return late>0?{k:'retlate',t:`Retornou com atraso (${late} d)`,c:'var(--warn)'}:{k:'ret',t:'Retornou no prazo',c:'var(--ok)'};
+  }
+  if(!p)return{k:'semdata',t:'Sem data programada',c:'var(--mut)'};
+  const d=retDiff(p,t);
+  if(d<0)return{k:'cobrar',t:`Fora do prazo · cobrar (${-d} d)`,c:'var(--bad)',late:-d};
+  if(d===0)return{k:'hoje',t:'Programada para hoje',c:'var(--warn)'};
+  return{k:'prazo',t:`No prazo (faltam ${d} d)`,c:'var(--sob)'};
+}
+function retMonth(){const el=document.getElementById('retMes');if(!el.value)el.value=retISO(retToday()).slice(0,7);return el.value}
+function retNewId(){return'R'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function retEquipOpts(){return retData().map(e=>`<option value="${escHtml(e.floc||'')} · ${escHtml(e.nome)}">`).join('')}
+function retAdd(){
+  const mes=retMonth();
+  retOrders.push({id:retNewId(),mes,om:'',equipId:'',equip:'',floc:'',cat:'',resp:'',desc:'',dataProg:'',retornou:false,dataRetorno:'',obs:'',criadoEm:new Date().toISOString()});
+  retSave();retRender();
+  setTimeout(()=>{const ins=document.querySelectorAll('#retRows input[data-f="om"]');if(ins.length)ins[ins.length-1].focus()},50);
+}
+function retPullMonth(){
+  const mes=retMonth();const list=retData().filter(e=>String(e.prox||'').slice(0,7)===mes);
+  const have=new Set(retOrders.filter(o=>o.mes===mes&&o.equipId).map(o=>o.equipId));
+  const novos=list.filter(e=>!have.has(e.id));
+  if(!novos.length){alert('Nenhum equipamento novo com vencimento em '+mes.split('-').reverse().join('/')+'.');return}
+  if(!confirm(`Adicionar ${novos.length} equipamento(s) que vencem em ${mes.split('-').reverse().join('/')}?\nDepois é só preencher o nº da OM e a data programada.`))return;
+  novos.forEach(e=>retOrders.push({id:retNewId(),mes,om:'',equipId:e.id,equip:e.nome||'',floc:e.floc||'',cat:e.cat||'',resp:e.resp||'',desc:'',dataProg:'',retornou:false,dataRetorno:'',obs:'',criadoEm:new Date().toISOString()}));
+  retSave();retRender();
+}
+function retSet(id,f,v){
+  const o=retOrders.find(x=>x.id===id);if(!o)return;
+  if(f==='retornou'){o.retornou=!!v;if(o.retornou&&!o.dataRetorno)o.dataRetorno=retISO(retToday());if(!o.retornou)o.dataRetorno='';}
+  else if(f==='equipTxt'){
+    o.equip=v;const e=retData().find(e=>`${e.floc||''} · ${e.nome}`===v);
+    if(e){o.equipId=e.id;o.equip=e.nome;o.floc=e.floc||'';o.cat=e.cat||'';if(!o.resp)o.resp=e.resp||'';}
+  }else o[f]=v;
+  retSave();retRender();
+}
+function retDel(id){const o=retOrders.find(x=>x.id===id);if(!o)return;if(!confirm('Excluir a ordem '+(o.om||'(sem número)')+' do acompanhamento?'))return;retOrders=retOrders.filter(x=>x.id!==id);retSave();retRender()}
+function retCobrarList(){return retOrders.map(o=>({o,s:retStatus(o)})).filter(x=>x.s.k==='cobrar'||x.s.k==='hoje').sort((a,b)=>(b.s.late||0)-(a.s.late||0))}
+function retCopy(){
+  const l=retCobrarList();if(!l.length){alert('Nada para cobrar hoje.');return}
+  const txt='Cobrança de retorno de ordens — '+fmt(retISO(retToday()))+'\n\n'+l.map(({o,s})=>`• OM ${o.om||'s/nº'} — ${o.equip||o.desc||'—'}${o.floc?' ('+o.floc+')':''} — prog. ${fmt(o.dataProg)} — ${s.k==='hoje'?'programada para hoje':s.late+' dia(s) de atraso'}${o.resp?' — resp.: '+o.resp:''}`).join('\n');
+  (navigator.clipboard?.writeText(txt)||Promise.reject()).then(()=>alert('Lista copiada. É só colar no Teams, WhatsApp ou e-mail.')).catch(()=>prompt('Copie a lista:',txt));
+}
+function retBadge(){
+  const n=retOrders.filter(o=>retStatus(o).k==='cobrar').length;
+  const b=document.querySelector('#tabs button[data-t="retorno"]');if(b)b.innerHTML='Retorno de Ordens'+(n?` <span style="background:var(--bad);color:#fff;border-radius:99px;padding:1px 7px;font-size:11px;margin-left:4px">${n}</span>`:'');
+  const a=document.getElementById('retPainelAlert');
+  if(a){const h=retOrders.filter(o=>retStatus(o).k==='hoje').length;a.hidden=!(n||h);a.innerHTML=`📋 <b>Retorno de Ordens:</b> ${n} ordem(ns) fora do prazo para cobrar${h?` e ${h} programada(s) para hoje`:''}. <a href="#" onclick="document.querySelector('#tabs button[data-t=retorno]').click();return false">Abrir lista</a>`;}
+}
+function retRender(){
+  retLoad();retBadge();
+  const sec=document.getElementById('retorno');if(!sec||sec.hidden)return;
+  const mes=retMonth(),q=norm(document.getElementById('retQ').value||''),fs=document.getElementById('retFs').value;
+  const doMes=retOrders.filter(o=>o.mes===mes).map(o=>({o,s:retStatus(o)}));
+  const cnt=k=>doMes.filter(x=>k.includes(x.s.k)).length;
+  const kp=[['Ordens no mês',doMes.length,'var(--sob)'],['Retornaram no prazo',cnt(['ret']),'var(--ok)'],['Retornaram com atraso',cnt(['retlate']),'var(--warn)'],['Pendentes no prazo',cnt(['prazo','hoje']),'var(--sob)'],['Fora do prazo (cobrar)',cnt(['cobrar']),'var(--bad)'],['Sem data programada',cnt(['semdata']),'var(--mut)']];
+  const adh=doMes.length?Math.round(cnt(['ret'])/doMes.length*100):0;
+  document.getElementById('retKpis').innerHTML=kp.map(([t,v,c])=>`<div class="card" style="border-top:4px solid ${c};padding:12px 14px"><div style="font-size:12px;color:var(--mut)">${t}</div><div style="font-size:26px;font-weight:700;color:${c}">${v}</div></div>`).join('')+`<div class="card" style="border-top:4px solid var(--ok);padding:12px 14px"><div style="font-size:12px;color:var(--mut)">Aderência (retorno no prazo)</div><div style="font-size:26px;font-weight:700">${adh}%</div></div>`;
+  const cob=retCobrarList();
+  document.getElementById('retCobrar').innerHTML=cob.length?`<ul style="margin:6px 0 0;padding-left:18px">${cob.map(({o,s})=>`<li style="margin:4px 0"><b style="color:${s.c}">${s.k==='hoje'?'Hoje':s.late+' d de atraso'}</b> — OM <b>${escHtml(o.om||'s/nº')}</b> · ${escHtml(o.equip||o.desc||'—')}${o.floc?' <span style="color:var(--mut)">('+escHtml(o.floc)+')</span>':''} · prog. ${fmt(o.dataProg)}${o.resp?' · resp.: '+escHtml(o.resp):''}${o.mes!==mes?' <span style="color:var(--mut);font-size:11px">[mês '+o.mes.split('-').reverse().join('/')+']</span>':''}</li>`).join('')}</ul>`:'<p style="margin:6px 0 0;color:var(--ok)">✅ Nada para cobrar hoje.</p>';
+  let rows=doMes;
+  if(fs)rows=rows.filter(x=>fs==='pend'?['prazo','hoje','cobrar','semdata'].includes(x.s.k):fs==='ret'?['ret','retlate'].includes(x.s.k):x.s.k===fs);
+  if(q)rows=rows.filter(({o})=>norm([o.om,o.equip,o.floc,o.resp,o.desc,o.obs].join(' ')).includes(q));
+  const ord={cobrar:0,hoje:1,semdata:2,prazo:3,retlate:4,ret:5};
+  rows.sort((a,b)=>(ord[a.s.k]-ord[b.s.k])||String(a.o.dataProg||'9').localeCompare(String(b.o.dataProg||'9')));
+  const inp=(o,f,type='text',extra='')=>`<input type="${type}" data-f="${f}" value="${escHtml(o[f]||'')}" onchange="retSet('${o.id}','${f}',this.value)" ${extra} style="width:100%;min-width:${type==='date'?'130px':'90px'}">`;
+  document.getElementById('retRows').innerHTML=rows.length?rows.map(({o,s})=>`<tr>
+    <td>${inp(o,'om','text','placeholder="Nº OM"')}</td>
+    <td><input list="retEquipList" value="${escHtml(o.equip?((o.floc?o.floc+' · ':'')+o.equip):'')}" placeholder="Equipamento ou FLOC" onchange="retSet('${o.id}','equipTxt',this.value)" style="width:100%;min-width:200px"></td>
+    <td>${o.cat?`<span class="badge">${escHtml(o.cat)}</span>`:''}</td>
+    <td>${inp(o,'desc','text','placeholder="Atividade"')}</td>
+    <td>${inp(o,'resp','text','placeholder="Responsável"')}</td>
+    <td>${inp(o,'dataProg','date')}</td>
+    <td style="text-align:center"><input type="checkbox" ${o.retornou?'checked':''} onchange="retSet('${o.id}','retornou',this.checked)" style="width:18px;height:18px"></td>
+    <td>${o.retornou?inp(o,'dataRetorno','date'):'<span style="color:var(--mut)">—</span>'}</td>
+    <td><b style="color:${s.c};white-space:nowrap">${s.t}</b></td>
+    <td>${inp(o,'obs','text','placeholder="Obs."')}</td>
+    <td><button class="btn ghost" type="button" title="Excluir" onclick="retDel('${o.id}')">✕</button></td></tr>`).join(''):`<tr><td colspan="11" style="text-align:center;color:var(--mut);padding:18px">Nenhuma ordem neste mês. Use <b>+ Nova ordem</b> ou <b>Puxar vencimentos do mês</b>.</td></tr>`;
+  document.getElementById('retEquipList').innerHTML=retEquipOpts();
+}
+function retExport(){
+  if(!window.XLSX){alert('Biblioteca Excel não carregada.');return}
+  const mes=retMonth();const rows=retOrders.filter(o=>o.mes===mes).map(o=>{const s=retStatus(o);return{'Mês':mes.split('-').reverse().join('/'),'OM':o.om,'Equipamento':o.equip,'FLOC':o.floc,'Cat.':o.cat,'Atividade':o.desc,'Responsável':o.resp,'Data programada':fmt(o.dataProg),'Retornou':o.retornou?'Sim':'Não','Data retorno':o.dataRetorno?fmt(o.dataRetorno):'','Situação':s.t,'Obs.':o.obs}});
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Retorno de Ordens');XLSX.writeFile(wb,`Retorno_Ordens_${mes}.xlsx`);
+}
+window.sheOnSiteKeyRemote=(key)=>{if(key===RET_KEY)retRender();if(key==='sheq_oficial_sync_v1'&&window.oficialInfoRender)oficialInfoRender();};
+retLoad();setTimeout(retBadge,300);
+setInterval(()=>{retBadge();},10*60*1000); // vira o dia com a página aberta
+</script>
+
 <script type="module">
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
 import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
@@ -1695,14 +1891,14 @@ async function syncAllSiteState(){
  try{
   for(const [key,item] of cloud){if(item.deleted){localStorage.removeItem(key);if(key==='sheq_iris_data_v1'&&window.sheApplyRemoteIris)window.sheApplyRemoteIris('{}')}else if(typeof item.value==='string'){
     if(key==='sheq_iris_data_v1'){const localRaw=localStorage.getItem(key);const localStamp=Number(localStorage.getItem('sheq_iris_local_updated_v1')||0);const cloudStamp=Number(item.updatedAt||0);if(localRaw&&localStamp>cloudStamp){await saveSiteStateKey(key,localRaw,false);window.sheApplyRemoteIris?.(localRaw);}else{localStorage.setItem(key,item.value);window.sheApplyRemoteIris?.(item.value);localStorage.setItem('sheq_iris_local_updated_v1',String(cloudStamp));}}
-    else localStorage.setItem(key,item.value);
+    else{localStorage.setItem(key,item.value);window.sheOnSiteKeyRemote?.(key);}
   }}
  }finally{applyingSiteRemote=false}
  for(const key of localKeys){if(!cloud.has(key)){const value=localStorage.getItem(key);if(value!==null)await saveSiteStateKey(key,value)}}
  if(siteStateUnsubscribe)siteStateUnsubscribe();
  siteStateUnsubscribe=onSnapshot(collection(db,SITE_STATE_COLLECTION),(ss)=>{
   applyingSiteRemote=true;
-  try{ss.docChanges().forEach(change=>{const d=change.doc,x=d.data(),key=x.key||decodeURIComponent(d.id);if(!isSiteKey(key))return;if(x.deleted){localStorage.removeItem(key);if(key==='sheq_iris_data_v1'&&window.sheApplyRemoteIris)window.sheApplyRemoteIris('{}');}else if(typeof x.value==='string'){if(d.metadata.hasPendingWrites||localStorage.getItem(key)===x.value)return;if(key==='sheq_iris_data_v1'&&(irisTimer||Number(localStorage.getItem('sheq_iris_local_updated_v1')||0)>Number(x.updatedAt||0)))return;localStorage.setItem(key,x.value);if(key==='sheq_iris_data_v1'){localStorage.setItem('sheq_iris_local_updated_v1',String(x.updatedAt||Date.now()));if(window.sheApplyRemoteIris)window.sheApplyRemoteIris(x.value);}}})}
+  try{ss.docChanges().forEach(change=>{const d=change.doc,x=d.data(),key=x.key||decodeURIComponent(d.id);if(!isSiteKey(key))return;if(x.deleted){localStorage.removeItem(key);if(key==='sheq_iris_data_v1'&&window.sheApplyRemoteIris)window.sheApplyRemoteIris('{}');}else if(typeof x.value==='string'){if(d.metadata.hasPendingWrites||localStorage.getItem(key)===x.value)return;if(key==='sheq_iris_data_v1'&&(irisTimer||Number(localStorage.getItem('sheq_iris_local_updated_v1')||0)>Number(x.updatedAt||0)))return;localStorage.setItem(key,x.value);window.sheOnSiteKeyRemote?.(key);if(key==='sheq_iris_data_v1'){localStorage.setItem('sheq_iris_local_updated_v1',String(x.updatedAt||Date.now()));if(window.sheApplyRemoteIris)window.sheApplyRemoteIris(x.value);}}})}
   finally{applyingSiteRemote=false}
   setStatus('dados gerais do site sincronizados',true);
  },siteStatusError);
