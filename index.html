@@ -423,6 +423,8 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
     <input id="q" placeholder="Buscar equipamento, FLOC, fornecedor…" style="flex:1;min-width:220px">
     <select id="fc"><option value="">Todas categorias</option><option>SHE</option><option>QUA</option><option>SOB</option></select>
     <select id="fs"><option value="">Todos status</option><option>Vencido</option><option>A vencer</option><option>Em dia</option></select>
+    <select id="fpm" title="Mês da próxima"><option value="">Próxima: todos os meses</option><option value="01">Jan</option><option value="02">Fev</option><option value="03">Mar</option><option value="04">Abr</option><option value="05">Mai</option><option value="06">Jun</option><option value="07">Jul</option><option value="08">Ago</option><option value="09">Set</option><option value="10">Out</option><option value="11">Nov</option><option value="12">Dez</option></select>
+    <select id="fpa" title="Ano da próxima"><option value="">Todos os anos</option><option>2024</option><option>2025</option><option>2026</option><option>2027</option><option>2028</option><option>2029</option><option>2030</option><option>2031</option><option>2032</option><option>2033</option><option>2034</option><option>2035</option></select>
     <button class="btn" onclick="openEdit()">+ Novo equipamento</button>
   </div>
   <div class="tablewrap"><table>
@@ -473,7 +475,7 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
 
 <section id="retorno" hidden>
   <div class="tools" style="align-items:center">
-    <label style="font-size:13px;color:var(--mut)">Mês <input type="month" id="retMes" onchange="retRender()"></label>
+    <label style="font-size:13px;color:var(--mut)">Mês <select id="retMesM" onchange="retRender()"><option value="01">Jan</option><option value="02">Fev</option><option value="03">Mar</option><option value="04">Abr</option><option value="05">Mai</option><option value="06">Jun</option><option value="07">Jul</option><option value="08">Ago</option><option value="09">Set</option><option value="10">Out</option><option value="11">Nov</option><option value="12">Dez</option></select></label><select id="retMesA" onchange="retRender()"><option>2024</option><option>2025</option><option>2026</option><option>2027</option><option>2028</option><option>2029</option><option>2030</option><option>2031</option><option>2032</option><option>2033</option><option>2034</option><option>2035</option></select><select id="retFc" onchange="retRender()"><option value="">SHE, QUA e SOB</option><option>SHE</option><option>QUA</option><option>SOB</option></select>
     <input id="retQ" placeholder="Buscar OM, equipamento, FLOC, responsável…" oninput="retRender()" style="flex:1;min-width:220px">
     <select id="retFt" onchange="retRender()"><option value="">Todos os turnos</option><option>1 Turno P.B - ZOO</option><option>1 Turno P.B - DCP</option><option>1 Turno P.A</option><option>2 Turno</option><option>3 Turno</option><option>Utilidades</option><option>PRED MEC</option><option>PRED ELE</option><option>Sem turno</option></select>
     <select id="retFs" onchange="retRender()"><option value="">Todas as situações</option><option value="pend">Pendentes (sem retorno)</option><option value="cobrar">Fora do prazo · cobrar</option><option value="hoje">Programadas para hoje</option><option value="prazo">No prazo</option><option value="semdata">Sem data programada</option><option value="ret">Retornadas</option><option value="retlate">Retornadas com atraso</option></select>
@@ -732,8 +734,8 @@ function kpis(){
 }
 
 function rows(){
-  const q=document.getElementById('q').value.toLowerCase(),fc=document.getElementById('fc').value,fs=document.getElementById('fs').value;
-  const l=data.filter(e=>(!fc||e.cat===fc)&&(!fs||status(e)===fs)&&(!q||(e.nome+' '+e.floc+' '+e.forn+' '+e.resp+' '+(e.evidenciaSAP||'')+' '+(e.plano||'')+' '+(e.tipoAtividade||'') ).toLowerCase().includes(q)))
+  const q=document.getElementById('q').value.toLowerCase(),fc=document.getElementById('fc').value,fs=document.getElementById('fs').value,fpm=document.getElementById('fpm').value,fpa=document.getElementById('fpa').value;
+  const l=data.filter(e=>(!fc||e.cat===fc)&&(!fs||status(e)===fs)&&(!fpa||String(e.prox||'').slice(0,4)===fpa)&&(!fpm||String(e.prox||'').slice(5,7)===fpm)&&(!q||(e.nome+' '+e.floc+' '+e.forn+' '+e.resp+' '+(e.evidenciaSAP||'')+' '+(e.plano||'')+' '+(e.tipoAtividade||'') ).toLowerCase().includes(q)))
     .sort((a,b)=>(a.prox||'9').localeCompare(b.prox||'9'));
   document.getElementById('rows').innerHTML=l.map(e=>{
     const st=status(e);
@@ -1121,7 +1123,7 @@ function renderImportPreview(plan,fileName){
    ${(()=>{const arq=arqLoad(),k=new Set(arq.map(arqKey));const n=plan.created.filter(x=>k.has(arqKey(x))).length;return n?`<li><b>${n}</b> dos novos estavam arquivados e serão <b>reativados</b> com seus certificados</li>`:''})()}
    ${plan.skipped.length?`<li>${plan.skipped.length} linhas ignoradas (sem nome ou categoria SHE/QUA/SOB)</li>`:''}
   </ul>
-  <p><b>Substituição completa:</b> depois de aplicar, a base terá exatamente os <b>${plan.matched+plan.created.length}</b> equipamentos da planilha, com os mesmos dados dela (inclusive campos vazios). Antes de aplicar, o site baixa um backup da base atual. <b>Não serão alterados:</b> IDs, certificados, PDFs, ações corretivas, histórico e observações.</p>
+  <p><b>Substituição completa:</b> depois de aplicar, a base terá exatamente os <b>${plan.matched+plan.created.length}</b> equipamentos da planilha, com os mesmos dados dela (inclusive campos vazios). <b>Não serão alterados:</b> IDs, certificados, PDFs, ações corretivas, histórico e observações.</p>
   ${plan.unsafe?`<p style="color:var(--bad)"><b>⚠️ Atualização bloqueada:</b> só ${plan.matched} de ${data.length} equipamentos da base foram reconhecidos na planilha. Isso costuma ser aba ou colunas com nomes diferentes. Para não arquivar a base inteira por engano, o espelho não será aplicado. Me envie os cabeçalhos da planilha para ajustar.</p>`:''}
   ${sample.length?`<details><summary>Exemplos de alterações (${sample.length} de ${plan.updates.length})</summary><ul style="font-size:12px">${li(sample)}</ul></details>`:''}
   ${plan.created.length?`<details><summary>Equipamentos novos</summary><ul style="font-size:12px">${li(plan.created.map(x=>`${x.cat} · ${x.floc||'sem FLOC'} · ${x.nome}`))}</ul></details>`:''}
@@ -1134,12 +1136,12 @@ function arqSave(l){localStorage.setItem(ARQ_KEY,JSON.stringify(l))}
 const arqKey=e=>[e.cat,impU(e.floc),impU(e.nome)].join('|');
 let importPlan=null;
 function cancelImportPlan(){importPlan=null;impMsg.textContent='Atualização cancelada. Nada foi alterado.'}
-function applyImportPlan(){
+function applyImportPlan(auto=false){
   const plan=importPlan;if(!plan)return;
   if(!requireEquipmentPassword('atualizar a lista de'))return;
   const total=plan.matched+plan.created.length;
-  if(!confirm(`Substituir a base inteira pela planilha?\n\nA base passará a ter ${total} equipamentos, iguais à planilha.\n${plan.notFound.length} equipamentos atuais serão removidos.\n\nUm backup da base atual será baixado antes.`))return;
-  try{backupDownload(`BACKUP_Equipamentos_antes_espelho_${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}.json`,new Blob([JSON.stringify({geradoEm:new Date().toISOString(),equipamentos:data},null,1)],{type:'application/json'}));}catch(e){console.warn('backup',e)}
+  if(!auto&&!confirm(`Substituir a base inteira pela planilha?\n\nA base passará a ter ${total} equipamentos, iguais à planilha.\n${plan.notFound.length} equipamentos atuais serão removidos.`))return;
+  try{window.oficialSaveLocalBackup?.(data)}catch(e){}
   plan.updates.forEach(u=>{u.ch.forEach(c=>{u.e[c.f]=c.f==='hhAtividade'?Number(c.to):c.to})});
   let arq=arqLoad();
   const reativados=[];
@@ -1168,7 +1170,7 @@ function backupSite(){
   try{
     const now=new Date(),stamp=now.toISOString().slice(0,10);
     const clean=v=>JSON.parse(JSON.stringify(v));
-    const site={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||['fbcfg','iris_remember_user'].includes(k))continue;try{site[k]=localStorage.getItem(k)}catch(e){}}
+    const site={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||['fbcfg','iris_remember_user','oficial_pw_local'].includes(k))continue;try{site[k]=localStorage.getItem(k)}catch(e){}}
     let budget={};try{budget=JSON.parse(localStorage.getItem('sheq_budget_v1')||'{}')}catch(e){}
     const pack={app:'SHE Crítico — Gestão',versao:1,geradoEm:now.toISOString(),
       resumo:{equipamentos:data.length,movimentacoes:equipmentMovements.length,certificados:data.reduce((n,e)=>n+(e.certs||[]).length,0)},
@@ -1489,7 +1491,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   if(b.dataset.t==='budget') budgetRender();
   if(b.dataset.t==='hist') renderEquipmentHistory();
 });
-['q','fc','fs'].forEach(i=>document.getElementById(i).addEventListener('input',rows));
+['q','fc','fs','fpm','fpa'].forEach(i=>document.getElementById(i).addEventListener('input',rows));
 document.getElementById('certYear').innerHTML='<option value="">Todos os anos</option>'+certYears.map(y=>`<option value="${y}">${y}</option>`).join('');
 ['certQ','certCat','certYear','certStatus','certCoverage'].forEach(i=>document.getElementById(i).addEventListener('input',certs));
 m.addEventListener('click',e=>{if(e.target===m)closeM()});
@@ -1828,23 +1830,23 @@ function isEncryptedOffice(buf){if(!buf||buf.byteLength<512)return false;const u
 function askOficialPassword(msg){
   return new Promise(res=>{
     const w=document.createElement('div');w.style.cssText='position:fixed;inset:0;background:rgba(10,30,50,.45);z-index:99999;display:flex;align-items:center;justify-content:center';
-    w.innerHTML=`<form class="card" style="width:min(420px,92vw)"><h3 style="margin-top:0">🔒 Planilha protegida por senha</h3><p style="font-size:13px;color:var(--mut);margin-top:0">${msg||'Digite a senha de abertura da planilha oficial. Ela é usada só neste navegador para abrir o arquivo e não é salva no site nem no Firebase.'}</p><input type="password" id="ofPw" autocomplete="off" style="width:100%;padding:10px;box-sizing:border-box" placeholder="Senha da planilha"><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0"><input type="checkbox" id="ofPwKeep" checked> Lembrar até fechar o navegador</label><div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="btn ghost" id="ofPwCancel">Cancelar</button><button class="btn">Abrir</button></div></form>`;
+    w.innerHTML=`<form class="card" style="width:min(420px,92vw)"><h3 style="margin-top:0">🔒 Planilha protegida por senha</h3><p style="font-size:13px;color:var(--mut);margin-top:0">${msg||'Digite a senha de abertura da planilha oficial. Ela é usada só neste navegador para abrir o arquivo e não é salva no site nem no Firebase.'}</p><input type="password" id="ofPw" autocomplete="off" style="width:100%;padding:10px;box-sizing:border-box" placeholder="Senha da planilha"><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:10px 0 4px"><input type="checkbox" id="ofPwKeep" checked> Lembrar até fechar o navegador</label><label style="display:flex;gap:8px;align-items:center;font-size:13px;margin:0 0 10px"><input type="checkbox" id="ofPwLocal"> Lembrar neste computador (para atualizar sozinho ao entrar; não vai para a nuvem)</label><div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="btn ghost" id="ofPwCancel">Cancelar</button><button class="btn">Abrir</button></div></form>`;
     document.body.appendChild(w);const i=w.querySelector('#ofPw');setTimeout(()=>i.focus(),30);
     w.querySelector('#ofPwCancel').onclick=()=>{w.remove();res(null)};
-    w.querySelector('form').onsubmit=e=>{e.preventDefault();const v=i.value;const keep=w.querySelector('#ofPwKeep').checked;w.remove();res(v?{v,keep}:null)};
+    w.querySelector('form').onsubmit=e=>{e.preventDefault();const v=i.value;const keep=w.querySelector('#ofPwKeep').checked,local=w.querySelector('#ofPwLocal').checked;w.remove();res(v?{v,keep,local}:null)};
   });
 }
 async function readWorkbookMaybeEncrypted(f){
   const buf=await f.arrayBuffer();
   if(!isEncryptedOffice(buf))return XLSX.read(buf,{type:'array'});
-  let saved=null;try{saved=sessionStorage.getItem('sheq_oficial_pw')}catch(e){}
+  let saved=null;try{saved=sessionStorage.getItem('sheq_oficial_pw')||localStorage.getItem('oficial_pw_local')}catch(e){}
   let msg='';
   for(let tent=0;tent<5;tent++){
-    let pw=saved,keep=true;
-    if(!pw){const r=await askOficialPassword(msg);if(!r)throw new Error('Abertura cancelada — a planilha é protegida por senha.');pw=r.v;keep=r.keep;}
+    let pw=saved,keep=true,local=null;
+    if(!pw){const r=await askOficialPassword(msg);if(!r)throw new Error('Abertura cancelada — a planilha é protegida por senha.');pw=r.v;keep=r.keep;local=r.local;}
     impMsg.textContent='Abrindo a planilha protegida…';
-    try{const plain=await officeDecrypt(buf,pw);try{if(keep)sessionStorage.setItem('sheq_oficial_pw',pw);else sessionStorage.removeItem('sheq_oficial_pw')}catch(e){}return XLSX.read(plain,{type:'array'});}
-    catch(err){if(err.message!=='Senha incorreta.')throw err;saved=null;try{sessionStorage.removeItem('sheq_oficial_pw')}catch(e){}msg='<b style="color:var(--bad)">Senha incorreta.</b> Tente de novo.';}
+    try{const plain=await officeDecrypt(buf,pw);try{if(keep)sessionStorage.setItem('sheq_oficial_pw',pw);else sessionStorage.removeItem('sheq_oficial_pw');if(local===true)localStorage.setItem('oficial_pw_local',pw);else if(local===false)localStorage.removeItem('oficial_pw_local');}catch(e){}return XLSX.read(plain,{type:'array'});}
+    catch(err){if(err.message!=='Senha incorreta.')throw err;saved=null;try{sessionStorage.removeItem('sheq_oficial_pw');localStorage.removeItem('oficial_pw_local')}catch(e){}msg='<b style="color:var(--bad)">Senha incorreta.</b> Tente de novo.';}
   }
   throw new Error('Senha incorreta.');
 }
@@ -1911,6 +1913,43 @@ async function oficialInfoRender(){
   if(pa){pa.hidden=!(dias===null||dias>=7);pa.innerHTML=`📄 Planilha oficial ${dias===null?'ainda não sincronizada':'atualizada há '+dias+' dias'}. <a href="#" onclick="document.querySelector('#tabs button[data-t=import]').click();return false">Atualizar agora</a>`;}
 }
 setTimeout(oficialInfoRender,400);
+/* ---- Atualização automática ao entrar no site ---- */
+async function oficialSaveLocalBackup(rows){try{const db=await fsDb();await new Promise(res=>{const t=db.transaction(FS_STORE,'readwrite');t.objectStore(FS_STORE).put({em:new Date().toISOString(),equipamentos:JSON.parse(JSON.stringify(rows))},'backup_equip');t.oncomplete=res;t.onerror=res})}catch(e){}}
+function oficialBar(html,btns){
+  let b=document.getElementById('oficialAutoBar');
+  if(!b){b=document.createElement('div');b.id='oficialAutoBar';b.className='card';b.style.cssText='position:fixed;right:18px;bottom:18px;z-index:9000;max-width:440px;box-shadow:0 12px 40px rgba(0,0,0,.18);font-size:13px';document.body.appendChild(b);}
+  if(!html){b.remove();return}
+  b.innerHTML=`<div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1">${html}</div><a href="#" onclick="oficialBar('');return false" style="text-decoration:none;color:var(--mut)">✕</a></div>${btns?`<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${btns}</div>`:''}`;
+}
+let oficialAutoRunning=false;
+async function oficialAutoRun(interactive){
+  if(oficialAutoRunning)return;oficialAutoRunning=true;
+  try{
+    const h=await fsGet();if(!h)return;
+    let p=await h.queryPermission({mode:'read'});
+    if(p!=='granted'&&interactive)p=await h.requestPermission({mode:'read'});
+    if(p!=='granted'){oficialBar(`📄 <b>Atualizar pela planilha oficial?</b><br>O navegador precisa da sua permissão para ler <b>${escHtml(h.name)}</b>.`,`<button class="btn" type="button" onclick="oficialAutoRun(true)">Atualizar agora</button>`);return;}
+    oficialBar('🔄 Conferindo a planilha oficial…');
+    const f=await h.getFile();
+    let last=null;try{last=JSON.parse(localStorage.getItem(OFICIAL_KEY)||'null')}catch(e){}
+    if(last&&last.arquivo===f.name&&Number(last.arquivoModificado)===Number(f.lastModified)){oficialBar('✅ Base já está igual à planilha oficial (sem alterações desde a última atualização).');setTimeout(()=>oficialBar(''),4000);return;}
+    const wb=await readWorkbookMaybeEncrypted(f);
+    let incoming=readOfficialWorkbook(wb);
+    if(!incoming.length){oficialBar('⚠️ Não consegui ler equipamentos da planilha oficial. Abra a aba <b>Planilha oficial</b> para conferir.');return;}
+    importPlan=planMergeImport(incoming);importPlan.fileName=f.name;importPlan.fileDate=f.lastModified||0;
+    const plan=importPlan,base=data.length;
+    if(base>50&&(plan.matched<base*0.7||plan.notFound.length>base*0.2)){
+      renderImportPreview(plan,f.name);
+      oficialBar(`⚠️ <b>A planilha oficial mudou bastante</b> (${plan.matched} de ${base} reconhecidos, ${plan.notFound.length} sairiam). Por segurança não apliquei sozinho.`,`<button class="btn" type="button" onclick="oficialBar('');document.querySelector('#tabs button[data-t=import]').click()">Revisar e aplicar</button>`);return;}
+    if(!plan.updates.length&&!plan.created.length&&!plan.notFound.length){oficialMarkApplied(plan);importPlan=null;oficialBar('✅ Base já está igual à planilha oficial.');setTimeout(()=>oficialBar(''),4000);return;}
+    const ev=plan.fieldCount['Evidência SAP']||0,up=plan.updates.length,cr=plan.created.length,rm=plan.notFound.length;
+    applyImportPlan(true);
+    oficialBar(`✅ <b>Base atualizada pela planilha oficial</b><br>${up} equipamento(s) alterado(s) — <b>${ev} evidência(s) SAP</b> atualizada(s)${cr?`, ${cr} novo(s)`:''}${rm?`, ${rm} removido(s)`:''}.`);
+    setTimeout(()=>oficialBar(''),12000);
+  }catch(err){console.warn('Atualização automática',err);if(err?.message&&!/cancelada/i.test(err.message))oficialBar('⚠️ Não foi possível atualizar pela planilha oficial: '+escHtml(err.message),`<button class="btn ghost" type="button" onclick="oficialAutoRun(true)">Tentar de novo</button>`);else oficialBar('');}
+  finally{oficialAutoRunning=false}
+}
+window.oficialAutoUpdate=()=>{if(window.showOpenFilePicker&&document.body.classList.contains('logged-in'))oficialAutoRun(false)};
 </script>
 
 <script>
@@ -1938,7 +1977,8 @@ function retStatus(o){
   if(d===0)return{k:'hoje',t:'Programada para hoje',c:'var(--warn)'};
   return{k:'prazo',t:`No prazo (faltam ${d} d)`,c:'var(--sob)'};
 }
-function retMonth(){const el=document.getElementById('retMes');if(!el.value)el.value=retISO(retToday()).slice(0,7);return el.value}
+let retMonthInit=false;
+function retMonth(){const m=document.getElementById('retMesM'),a=document.getElementById('retMesA');if(!retMonthInit){retMonthInit=true;const t=retISO(retToday());a.value=t.slice(0,4);m.value=t.slice(5,7);}return a.value+'-'+m.value}
 function retNewId(){return'R'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function retEquipOpts(){return retData().map(e=>`<option value="${escHtml(e.floc||'')} · ${escHtml(e.nome)}">`).join('')}
 function retAdd(){
@@ -1986,12 +2026,13 @@ function retRender(){
   retLoad();retBadge();
   const sec=document.getElementById('retorno');if(!sec||sec.hidden)return;
   const mes=retMonth(),q=norm(document.getElementById('retQ').value||''),fs=document.getElementById('retFs').value,ft=document.getElementById('retFt').value;
-  const doMes=retOrders.filter(o=>o.mes===mes).map(o=>({o,s:retStatus(o)}));
+  const fcat=document.getElementById('retFc').value;
+  const doMes=retOrders.filter(o=>o.mes===mes&&(!fcat||o.cat===fcat)).map(o=>({o,s:retStatus(o)}));
   const cnt=k=>doMes.filter(x=>k.includes(x.s.k)).length;
   const kp=[['Ordens no mês',doMes.length,'var(--sob)'],['Retornaram no prazo',cnt(['ret']),'var(--ok)'],['Retornaram com atraso',cnt(['retlate']),'var(--warn)'],['Pendentes no prazo',cnt(['prazo','hoje']),'var(--sob)'],['Fora do prazo (cobrar)',cnt(['cobrar']),'var(--bad)'],['Sem data programada',cnt(['semdata']),'var(--mut)']];
   const adh=doMes.length?Math.round(cnt(['ret'])/doMes.length*100):0;
   document.getElementById('retKpis').innerHTML=kp.map(([t,v,c])=>`<div class="card" style="border-top:4px solid ${c};padding:12px 14px"><div style="font-size:12px;color:var(--mut)">${t}</div><div style="font-size:26px;font-weight:700;color:${c}">${v}</div></div>`).join('')+`<div class="card" style="border-top:4px solid var(--ok);padding:12px 14px"><div style="font-size:12px;color:var(--mut)">Aderência (retorno no prazo)</div><div style="font-size:26px;font-weight:700">${adh}%</div></div>`;
-  const cob=retCobrarList();
+  const cob=retCobrarList().filter(x=>!fcat||x.o.cat===fcat);
   const cobLi=({o,s})=>`<li style="margin:4px 0"><b style="color:${s.c}">${s.k==='hoje'?'Hoje':s.late+' d de atraso'}</b> — OM <b>${escHtml(o.om||'s/nº')}</b> · ${escHtml(o.equip||o.desc||'—')}${o.floc?' <span style="color:var(--mut)">('+escHtml(o.floc)+')</span>':''} · prog. ${fmt(o.dataProg)}${o.resp?' · resp.: '+escHtml(o.resp):''}${o.mes!==mes?' <span style="color:var(--mut);font-size:11px">[mês '+o.mes.split('-').reverse().join('/')+']</span>':''}</li>`;
   document.getElementById('retCobrar').innerHTML=cob.length?retGroupTurno(cob).map(([t,arr])=>`<div style="margin-top:10px"><b>🕒 ${escHtml(t)}</b> <span style="color:var(--mut);font-size:12px">(${arr.length})</span><ul style="margin:4px 0 0;padding-left:18px">${arr.map(cobLi).join('')}</ul></div>`).join(''):'<p style="margin:6px 0 0;color:var(--ok)">✅ Nada para cobrar hoje.</p>';
   let rows=doMes;
@@ -2003,7 +2044,7 @@ function retRender(){
   const inp=(o,f,type='text',extra='')=>`<input type="${type}" data-f="${f}" value="${escHtml(o[f]||'')}" onchange="retSet('${o.id}','${f}',this.value)" ${extra} style="width:100%;min-width:${type==='date'?'130px':'90px'}">`;
   document.getElementById('retRows').innerHTML=rows.length?rows.map(({o,s})=>`<tr>
     <td>${inp(o,'om','text','placeholder="Nº OM"')}</td>
-    <td><input list="retEquipList" value="${escHtml(o.equip?((o.floc?o.floc+' · ':'')+o.equip):'')}" placeholder="Equipamento ou FLOC" onchange="retSet('${o.id}','equipTxt',this.value)" style="width:100%;min-width:200px"></td>
+    <td style="min-width:260px;max-width:380px">${o.equip?`<div style="white-space:normal;line-height:1.3;font-size:13px">${o.floc&&o.floc.trim()!=='-'?'<b>'+escHtml(o.floc)+'</b> · ':''}${escHtml(o.equip)} <a href="#" title="Trocar equipamento" style="text-decoration:none" onclick="this.parentNode.nextElementSibling.hidden=false;this.parentNode.nextElementSibling.focus();return false">✎</a></div>`:''}<input list="retEquipList" ${o.equip?'hidden':''} value="" placeholder="Equipamento ou FLOC" onchange="retSet('${o.id}','equipTxt',this.value)" style="width:100%;margin-top:4px"></td>
     <td>${o.cat?`<span class="badge">${escHtml(o.cat)}</span>`:''}</td>
     <td>${inp(o,'desc','text','placeholder="Atividade"')}</td>
     <td>${inp(o,'resp','text','placeholder="Responsável"')}</td>
@@ -2103,13 +2144,16 @@ function getConfig(){try{const saved=JSON.parse(localStorage.getItem('fbcfg')||'
 const APP_NAME='SHECriticoGestaoSHE';
 function init(config=getConfig()){if(!app)app=getApps().find(a=>a.name===APP_NAME)||initializeApp(config,APP_NAME);auth=getAuth(app);db=getFirestore(app);storage=getStorage(app);return{auth,db,storage}}
 function cleanRecord(x){const v=JSON.parse(JSON.stringify(x));delete v.__docId;return v}
+let writingRecords=false;
 async function writeRecords(records){
+ writingRecords=true;try{
  const next=new Map(records.map(x=>[String(x.id),cleanRecord(x)]));
  const ops=[];
  for(const [id,obj] of next){if(JSON.stringify(lastSynced.get(id))!==JSON.stringify(obj))ops.push({type:'set',id,obj});}
  for(const id of remoteIds){if(!next.has(id))ops.push({type:'delete',id});}
  for(let i=0;i<ops.length;i+=450){const batch=writeBatch(db);for(const op of ops.slice(i,i+450)){const r=doc(db,EQUIP_COLLECTION,op.id);if(op.type==='set')batch.set(r,op.obj);else batch.delete(r);}await batch.commit();}
  remoteIds=new Set(next.keys());lastSynced=next;
+ }finally{writingRecords=false;}
 }
 async function syncInitial(){
  try{await syncAllSiteState();}catch(err){siteStatusError(err);}
@@ -2130,7 +2174,8 @@ async function syncInitial(){
  if(typeof window.setEquipmentData==='function')window.setEquipmentData(merged);else{window.data=merged;localStorage.setItem('sheq_data_v4',JSON.stringify(merged));}
  applyingRemote=false;
  if(unsubscribe)unsubscribe();
- unsubscribe=onSnapshot(collection(db,EQUIP_COLLECTION),(ss)=>{
+ unsubscribe=onSnapshot(collection(db,EQUIP_COLLECTION),{includeMetadataChanges:false},(ss)=>{
+   if(writingRecords||ss.metadata.hasPendingWrites)return; // não aplica estados parciais enquanto a gravação em lotes não termina
    const rows=ss.docs.map(d=>({...d.data(),id:d.id}));remoteIds=new Set(ss.docs.map(d=>d.id));lastSynced=new Map(rows.map(x=>[String(x.id),cleanRecord(x)]));
    if(!applyingRemote){applyingRemote=true;if(typeof window.setEquipmentData==='function')window.setEquipmentData(rows);else{window.data=rows;localStorage.setItem('sheq_data_v4',JSON.stringify(rows));}applyingRemote=false;}
    setStatus(`${rows.length} equipamentos sincronizados`,true);
@@ -2142,6 +2187,7 @@ async function syncInitial(){
  },err=>{console.error(err);setStatus('erro ao receber histórico: '+err.message,false)});
  connected=true;setStatus(`${merged.length} equipamentos e ${mergedHistory.length} movimentações sincronizados`,true);
  if(window.sheRunOneTimeSetup){try{await window.sheRunOneTimeSetup()}catch(e){console.warn(e)}}
+ setTimeout(()=>window.oficialAutoUpdate?.(),600);
  await migrateCertificatePdfs();
 }
 async function migrateCertificatePdfs(){
