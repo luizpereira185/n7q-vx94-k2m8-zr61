@@ -1655,6 +1655,10 @@ const MASTER_EMAIL='she.master@dsm-tortuga.com';
 const EQUIP_COLLECTION='equipamentos';
 const SITE_STATE_COLLECTION='site_state';
 const SITE_EXCLUDED_KEYS=new Set(['fbcfg','iris_remember_user','sheq_data_v4','sheq_equipment_movements_v1','sheq_iris_local_updated_v1']);
+// Só sincroniza chaves do próprio SHE Crítico (prefixo sheq_). Outros sistemas no mesmo GitHub Pages
+// (ex.: Inventário 2026) dividem o localStorage e NÃO podem ir para o Firestore deste projeto.
+const SITE_KEY_PREFIX='sheq_';
+function isSiteKey(k){k=String(k||'');return k.startsWith(SITE_KEY_PREFIX)&&!SITE_EXCLUDED_KEYS.has(k);}
 let app,auth,db,storage,unsubscribe=null,historyUnsubscribe=null,siteStateUnsubscribe=null,remoteIds=new Set(),lastSynced=new Map(),saveQueue=Promise.resolve(),siteSaveQueue=Promise.resolve(),connected=false,applyingRemote=false,applyingSiteRemote=false,storageHooksInstalled=false,pendingCloudWrites=0;
 function trackCloudWrite(promise){pendingCloudWrites++;return Promise.resolve(promise).finally(()=>{pendingCloudWrites=Math.max(0,pendingCloudWrites-1);});}
 window.addEventListener('beforeunload',event=>{if(pendingCloudWrites>0){event.preventDefault();event.returnValue='Existem dados sendo salvos no Firebase. Aguarde a confirmação antes de atualizar.';return event.returnValue;}});
@@ -1664,12 +1668,12 @@ let irisTimer=null,irisPending=null;
 function irisFlushNow(){if(!irisTimer)return;pendingCloudWrites=Math.max(0,pendingCloudWrites-1);clearTimeout(irisTimer);const v=irisPending;irisPending=null;irisTimer=null;saveSiteStateKey('sheq_iris_data_v1',v,false,true).catch(siteStatusError)}
 window.addEventListener('pagehide',irisFlushNow);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')irisFlushNow()});
 async function saveSiteStateKey(key,value,deleted=false,now=false){
- if(!db||!auth?.currentUser||applyingSiteRemote||SITE_EXCLUDED_KEYS.has(key))return false;
+ if(!db||!auth?.currentUser||applyingSiteRemote||!isSiteKey(key))return false;
  if(!deleted&&!now&&key==='sheq_iris_data_v1'){if(!irisTimer)pendingCloudWrites++;irisPending=String(value);clearTimeout(irisTimer);irisTimer=setTimeout(()=>{pendingCloudWrites=Math.max(0,pendingCloudWrites-1);const v=irisPending;irisPending=null;irisTimer=null;saveSiteStateKey(key,v,false,true).then(()=>setStatus('Report IRIS salvo na nuvem',true)).catch(siteStatusError)},600);return true;}
  const refDoc=doc(db,SITE_STATE_COLLECTION,siteDocId(key));
  if(deleted){await setDoc(refDoc,{key,deleted:true,updatedAt:Date.now()},{merge:true});return true;}
  if(typeof value!=='string')value=String(value);
- if(value.length>850000)throw new Error('O campo '+key+' excede o limite seguro do Firestore. Anexos devem ser enviados ao Storage.');
+ if(value.length>850000){console.warn('Campo '+key+' excede o limite seguro do Firestore e não foi sincronizado.');setStatus('aviso: '+key+' grande demais para sincronizar',false);return false;}
  const ua=key==='sheq_iris_data_v1'?(Number(localStorage.getItem('sheq_iris_local_updated_v1'))||Date.now()):Date.now();
  await setDoc(refDoc,{key,value,deleted:false,updatedAt:ua},{merge:true});return true;
 }
@@ -1677,15 +1681,15 @@ window.sheFirebaseSaveSiteState=(key,value)=>{siteSaveQueue=trackCloudWrite(site
 function installSiteStorageHooks(){
  if(storageHooksInstalled)return;storageHooksInstalled=true;
  const originalSet=Storage.prototype.setItem,originalRemove=Storage.prototype.removeItem,originalClear=Storage.prototype.clear;
- Storage.prototype.setItem=function(key,value){originalSet.call(this,key,value);if(this===window.localStorage&&!applyingSiteRemote&&!SITE_EXCLUDED_KEYS.has(String(key))){const k=String(key),v=String(value);siteSaveQueue=trackCloudWrite(siteSaveQueue.then(()=>saveSiteStateKey(k,v)).then(ok=>{if(ok)setStatus('dados gerais salvos no Firebase',true);return ok}).catch(err=>{siteStatusError(err);return false;}))}};
- Storage.prototype.removeItem=function(key){originalRemove.call(this,key);if(this===window.localStorage&&!applyingSiteRemote&&!SITE_EXCLUDED_KEYS.has(String(key))){const k=String(key);siteSaveQueue=trackCloudWrite(siteSaveQueue.then(()=>saveSiteStateKey(k,'',true)).catch(err=>{siteStatusError(err);return false;}))}};
- Storage.prototype.clear=function(){if(this===window.localStorage){const keys=[];for(let i=0;i<this.length;i++){const k=this.key(i);if(k&&!SITE_EXCLUDED_KEYS.has(k))keys.push(k)}originalClear.call(this);keys.forEach(k=>{siteSaveQueue=trackCloudWrite(siteSaveQueue.then(()=>saveSiteStateKey(k,'',true)).catch(err=>{siteStatusError(err);return false;}))})}else originalClear.call(this)};
+ Storage.prototype.setItem=function(key,value){originalSet.call(this,key,value);if(this===window.localStorage&&!applyingSiteRemote&&isSiteKey(key)){const k=String(key),v=String(value);siteSaveQueue=trackCloudWrite(siteSaveQueue.then(()=>saveSiteStateKey(k,v)).then(ok=>{if(ok)setStatus('dados gerais salvos no Firebase',true);return ok}).catch(err=>{siteStatusError(err);return false;}))}};
+ Storage.prototype.removeItem=function(key){originalRemove.call(this,key);if(this===window.localStorage&&!applyingSiteRemote&&isSiteKey(key)){const k=String(key);siteSaveQueue=trackCloudWrite(siteSaveQueue.then(()=>saveSiteStateKey(k,'',true)).catch(err=>{siteStatusError(err);return false;}))}};
+ Storage.prototype.clear=function(){if(this===window.localStorage){const keys=[];for(let i=0;i<this.length;i++){const k=this.key(i);if(k&&isSiteKey(k))keys.push(k)}originalClear.call(this);keys.forEach(k=>{siteSaveQueue=trackCloudWrite(siteSaveQueue.then(()=>saveSiteStateKey(k,'',true)).catch(err=>{siteStatusError(err);return false;}))})}else originalClear.call(this)};
 }
 async function syncAllSiteState(){
  installSiteStorageHooks();
  const snap=await getDocs(collection(db,SITE_STATE_COLLECTION));
- const cloud=new Map(snap.docs.map(d=>[d.data().key||decodeURIComponent(d.id),{id:d.id,...d.data()}]));
- const localKeys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&!SITE_EXCLUDED_KEYS.has(k))localKeys.push(k)}
+ const cloud=new Map(snap.docs.map(d=>[d.data().key||decodeURIComponent(d.id),{id:d.id,...d.data()}]).filter(([k])=>isSiteKey(k)));
+ const localKeys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&isSiteKey(k))localKeys.push(k)}
  // Dados já existentes na nuvem são recuperados; dados locais ainda não enviados são publicados.
  applyingSiteRemote=true;
  try{
@@ -1698,7 +1702,7 @@ async function syncAllSiteState(){
  if(siteStateUnsubscribe)siteStateUnsubscribe();
  siteStateUnsubscribe=onSnapshot(collection(db,SITE_STATE_COLLECTION),(ss)=>{
   applyingSiteRemote=true;
-  try{ss.docChanges().forEach(change=>{const d=change.doc,x=d.data(),key=x.key||decodeURIComponent(d.id);if(SITE_EXCLUDED_KEYS.has(key))return;if(x.deleted){localStorage.removeItem(key);if(key==='sheq_iris_data_v1'&&window.sheApplyRemoteIris)window.sheApplyRemoteIris('{}');}else if(typeof x.value==='string'){if(d.metadata.hasPendingWrites||localStorage.getItem(key)===x.value)return;if(key==='sheq_iris_data_v1'&&(irisTimer||Number(localStorage.getItem('sheq_iris_local_updated_v1')||0)>Number(x.updatedAt||0)))return;localStorage.setItem(key,x.value);if(key==='sheq_iris_data_v1'){localStorage.setItem('sheq_iris_local_updated_v1',String(x.updatedAt||Date.now()));if(window.sheApplyRemoteIris)window.sheApplyRemoteIris(x.value);}}})}
+  try{ss.docChanges().forEach(change=>{const d=change.doc,x=d.data(),key=x.key||decodeURIComponent(d.id);if(!isSiteKey(key))return;if(x.deleted){localStorage.removeItem(key);if(key==='sheq_iris_data_v1'&&window.sheApplyRemoteIris)window.sheApplyRemoteIris('{}');}else if(typeof x.value==='string'){if(d.metadata.hasPendingWrites||localStorage.getItem(key)===x.value)return;if(key==='sheq_iris_data_v1'&&(irisTimer||Number(localStorage.getItem('sheq_iris_local_updated_v1')||0)>Number(x.updatedAt||0)))return;localStorage.setItem(key,x.value);if(key==='sheq_iris_data_v1'){localStorage.setItem('sheq_iris_local_updated_v1',String(x.updatedAt||Date.now()));if(window.sheApplyRemoteIris)window.sheApplyRemoteIris(x.value);}}})}
   finally{applyingSiteRemote=false}
   setStatus('dados gerais do site sincronizados',true);
  },siteStatusError);
@@ -1718,7 +1722,7 @@ async function writeRecords(records){
  remoteIds=new Set(next.keys());lastSynced=next;
 }
 async function syncInitial(){
- await syncAllSiteState();
+ try{await syncAllSiteState();}catch(err){siteStatusError(err);}
  const local=typeof window.getEquipmentData==='function'?window.getEquipmentData():[];
  const snap=await getDocs(collection(db,EQUIP_COLLECTION));
  const histSnap=await getDocs(collection(db,'historico_equipamentos'));
