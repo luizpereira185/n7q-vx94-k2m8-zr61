@@ -424,7 +424,9 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
     <select id="fc"><option value="">Todas categorias</option><option>SHE</option><option>QUA</option><option>SOB</option></select>
     <select id="fs"><option value="">Todos status</option><option>Vencido</option><option>A vencer</option><option>Em dia</option></select>
     <select id="fpm" title="Mês da próxima"><option value="">Próxima: todos os meses</option><option value="01">Jan</option><option value="02">Fev</option><option value="03">Mar</option><option value="04">Abr</option><option value="05">Mai</option><option value="06">Jun</option><option value="07">Jul</option><option value="08">Ago</option><option value="09">Set</option><option value="10">Out</option><option value="11">Nov</option><option value="12">Dez</option></select>
-    <select id="fpa" title="Ano da próxima"><option value="">Todos os anos</option><option>2024</option><option>2025</option><option>2026</option><option>2027</option><option>2028</option><option>2029</option><option>2030</option><option>2031</option><option>2032</option><option>2033</option><option>2034</option><option>2035</option></select>
+    <select id="fpa" title="Ano da próxima"><option value="">Próxima: todos os anos</option><option>2024</option><option>2025</option><option>2026</option><option>2027</option><option>2028</option><option>2029</option><option>2030</option><option>2031</option><option>2032</option><option>2033</option><option>2034</option><option>2035</option></select>
+    <select id="fum" title="Mês da última"><option value="">Última: todos os meses</option><option value="01">Jan</option><option value="02">Fev</option><option value="03">Mar</option><option value="04">Abr</option><option value="05">Mai</option><option value="06">Jun</option><option value="07">Jul</option><option value="08">Ago</option><option value="09">Set</option><option value="10">Out</option><option value="11">Nov</option><option value="12">Dez</option></select>
+    <select id="fua" title="Ano da última"><option value="">Última: todos os anos</option><option>2018</option><option>2019</option><option>2020</option><option>2021</option><option>2022</option><option>2023</option><option>2024</option><option>2025</option><option>2026</option><option>2027</option><option>2028</option><option>2029</option><option>2030</option><option>2031</option><option>2032</option><option>2033</option><option>2034</option><option>2035</option></select>
     <button class="btn" onclick="openEdit()">+ Novo equipamento</button>
   </div>
   <div class="tablewrap"><table>
@@ -455,7 +457,7 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
 </section>
 
 <section id="import" hidden>
-  <div class="note">A base é atualizada pela <b>planilha oficial de gestão (SHEQ MK - OFC)</b> do SharePoint. O site <b>só lê</b> a planilha, nunca altera o arquivo. Antes de gravar, mostra um resumo do que mudou. Nada é apagado: certificados, PDFs, histórico e observações são mantidos.</div>
+  <div class="note">A base é atualizada pela <b>planilha oficial de gestão (SHEQ MK - OFC)</b> do SharePoint. O site <b>só lê</b> a planilha, nunca altera o arquivo. A base de equipamentos fica igual à planilha. Equipamentos reconhecidos mantêm seus certificados, PDFs e histórico. Ao entrar no site, a atualização é feita sozinha.</div>
   <div class="card">
     <h3 style="margin-top:0">Sincronizar com a planilha oficial</h3>
     <p style="color:var(--mut);font-size:13px;margin-top:0">Para funcionar sempre com a versão mais nova, sincronize a pasta do SharePoint no seu computador (botão <b>Sincronizar</b> ou <b>Adicionar atalho a Meus arquivos</b> no SharePoint). Na primeira vez, escolha o arquivo nessa pasta. Depois, um clique em <b>Atualizar</b> relê o mesmo arquivo (Chrome/Edge no computador).</p>
@@ -734,8 +736,8 @@ function kpis(){
 }
 
 function rows(){
-  const q=document.getElementById('q').value.toLowerCase(),fc=document.getElementById('fc').value,fs=document.getElementById('fs').value,fpm=document.getElementById('fpm').value,fpa=document.getElementById('fpa').value;
-  const l=data.filter(e=>(!fc||e.cat===fc)&&(!fs||status(e)===fs)&&(!fpa||String(e.prox||'').slice(0,4)===fpa)&&(!fpm||String(e.prox||'').slice(5,7)===fpm)&&(!q||(e.nome+' '+e.floc+' '+e.forn+' '+e.resp+' '+(e.evidenciaSAP||'')+' '+(e.plano||'')+' '+(e.tipoAtividade||'') ).toLowerCase().includes(q)))
+  const q=document.getElementById('q').value.toLowerCase(),fc=document.getElementById('fc').value,fs=document.getElementById('fs').value,fpm=document.getElementById('fpm').value,fpa=document.getElementById('fpa').value,fum=document.getElementById('fum').value,fua=document.getElementById('fua').value;
+  const l=data.filter(e=>(!fc||e.cat===fc)&&(!fs||status(e)===fs)&&(!fpa||String(e.prox||'').slice(0,4)===fpa)&&(!fua||String(e.ult||'').slice(0,4)===fua)&&(!fum||String(e.ult||'').slice(5,7)===fum)&&(!fpm||String(e.prox||'').slice(5,7)===fpm)&&(!q||(e.nome+' '+e.floc+' '+e.forn+' '+e.resp+' '+(e.evidenciaSAP||'')+' '+(e.plano||'')+' '+(e.tipoAtividade||'') ).toLowerCase().includes(q)))
     .sort((a,b)=>(a.prox||'9').localeCompare(b.prox||'9'));
   document.getElementById('rows').innerHTML=l.map(e=>{
     const st=status(e);
@@ -1038,11 +1040,18 @@ function saveEq(){
 
 /* ---------- planilha ---------- */
 function toISO(v){
-  if(!v&&v!==0)return'';
-  if(typeof v==='number'){const d=new Date(Math.round((v-25569)*86400000));return d.toISOString().slice(0,10)}
-  const s=String(v).trim();let m=s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(m)return`${m[3]}-${m[2]}-${m[1]}`;
-  m=s.match(/^\d{4}-\d{2}-\d{2}/);return m?m[0]:'';
+  if(v==null||v==='')return'';
+  const p2=n=>String(n).padStart(2,'0');
+  if(v instanceof Date)return isNaN(v)?'':`${v.getFullYear()}-${p2(v.getMonth()+1)}-${p2(v.getDate())}`;
+  if(typeof v==='number'){if(v<20000||v>80000)return'';const d=new Date(Math.round((v-25569)*86400000));return d.toISOString().slice(0,10)}
+  const s=String(v).trim();
+  let m=s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/);
+  if(m){let y=Number(m[3]);if(y<100)y+=2000;const mo=Number(m[2]),d=Number(m[1]);if(mo<1||mo>12||d<1||d>31)return'';return`${y}-${p2(mo)}-${p2(d)}`}
+  m=s.match(/^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})/);if(m)return`${m[1]}-${p2(m[2])}-${p2(m[3])}`;
+  if(/^\d{5}(\.\d+)?$/.test(s))return toISO(Number(s));
+  return'';
 }
+
 const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
 function impGet(r,test){for(const k of Object.keys(r)){if(test(norm(k)))return r[k]}return''}
 function parseImportRow(r){
@@ -1123,6 +1132,7 @@ function renderImportPreview(plan,fileName){
    ${(()=>{const arq=arqLoad(),k=new Set(arq.map(arqKey));const n=plan.created.filter(x=>k.has(arqKey(x))).length;return n?`<li><b>${n}</b> dos novos estavam arquivados e serão <b>reativados</b> com seus certificados</li>`:''})()}
    ${plan.skipped.length?`<li>${plan.skipped.length} linhas ignoradas (sem nome ou categoria SHE/QUA/SOB)</li>`:''}
   </ul>
+  ${ofMapPanel()}
   <p><b>Substituição completa:</b> depois de aplicar, a base terá exatamente os <b>${plan.matched+plan.created.length}</b> equipamentos da planilha, com os mesmos dados dela (inclusive campos vazios). <b>Não serão alterados:</b> IDs, certificados, PDFs, ações corretivas, histórico e observações.</p>
   ${plan.unsafe?`<p style="color:var(--bad)"><b>⚠️ Atualização bloqueada:</b> só ${plan.matched} de ${data.length} equipamentos da base foram reconhecidos na planilha. Isso costuma ser aba ou colunas com nomes diferentes. Para não arquivar a base inteira por engano, o espelho não será aplicado. Me envie os cabeçalhos da planilha para ajustar.</p>`:''}
   ${sample.length?`<details><summary>Exemplos de alterações (${sample.length} de ${plan.updates.length})</summary><ul style="font-size:12px">${li(sample)}</ul></details>`:''}
@@ -1491,7 +1501,7 @@ document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{
   if(b.dataset.t==='budget') budgetRender();
   if(b.dataset.t==='hist') renderEquipmentHistory();
 });
-['q','fc','fs','fpm','fpa'].forEach(i=>document.getElementById(i).addEventListener('input',rows));
+['q','fc','fs','fpm','fpa','fum','fua'].forEach(i=>document.getElementById(i).addEventListener('input',rows));
 document.getElementById('certYear').innerHTML='<option value="">Todos os anos</option>'+certYears.map(y=>`<option value="${y}">${y}</option>`).join('');
 ['certQ','certCat','certYear','certStatus','certCoverage'].forEach(i=>document.getElementById(i).addEventListener('input',certs));
 m.addEventListener('click',e=>{if(e.target===m)closeM()});
@@ -1858,20 +1868,77 @@ async function fsGet(){try{const db=await fsDb();return await new Promise(res=>{
 async function fsPut(h){try{const db=await fsDb();await new Promise(res=>{const t=db.transaction(FS_STORE,'readwrite');t.objectStore(FS_STORE).put(h,'oficial');t.oncomplete=res;t.onerror=res})}catch(e){}}
 const OFICIAL_TYPES=[{description:'Planilha Excel',accept:{'application/vnd.ms-excel':['.xlsx','.xlsb','.xlsm','.xls']}}];
 // Lê todas as abas, acha a linha de cabeçalho e usa o nome da aba (SHE/QUA/SOB) como categoria quando não houver coluna.
+const OF_MAP_KEY='sheq_oficial_map_v1';
+const OF_FIELDS=[
+ ['nome','Equipamento',h=>['equipamento','descricao','nome','descricao do equipamento'].includes(h)],
+ ['floc','TAG / FLOC',h=>['floc','tag','tag / floc','tag/floc','tag floc','local de instalacao'].includes(h)||h.startsWith('local de instal')],
+ ['cat','Categoria',h=>['categoria','cat','classificacao'].includes(h)],
+ ['ult','Última',h=>/(^|[^a-z])ult/.test(h)],
+ ['prox','Próxima',h=>/prox|vencimento/.test(h)],
+ ['resp','Responsável',h=>h.startsWith('respons')],
+ ['forn','Fornecedor',h=>h.startsWith('fornec')],
+ ['plano','Plano SAP',h=>/^plano|n.{0,3}plano|numero do plano/.test(h)],
+ ['hhAtividade','HH atividade',h=>/^hh|horas/.test(h)],
+ ['tipoAtividade','Tipo atividade',h=>/^tipo|disciplina/.test(h)&&!/evid/.test(h)],
+ ['evidenciaSAP','Evidência SAP (OM / Cert.)',h=>/evid|ordem|^om$|^n.{0,3}om$|n.{0,3}ordem|certif|relat|^os$|^nota/.test(h)]
+];
+let ofRaw=null;
+function ofLoadMap(){try{return JSON.parse(localStorage.getItem(OF_MAP_KEY)||'{}')||{}}catch(e){return{}}}
+function ofAutoMap(headers,rows){
+  const map={},saved=ofLoadMap();
+  const vals=h=>rows.map(r=>r.o[h]).filter(v=>v!==''&&v!=null);
+  const score=(f,h)=>{const v=vals(h).slice(0,400);if(!v.length)return 0;
+    if(f==='ult'||f==='prox')return v.filter(x=>toISO(x)).length/v.length;
+    if(f==='evidenciaSAP')return v.filter(x=>/\d{6,}/.test(String(x))).length/v.length+(/evid/.test(norm(h))?0.01:0);
+    return 1;};
+  OF_FIELDS.forEach(([f,,test])=>{
+    if(saved[f]!==undefined&&(saved[f]===''||headers.includes(saved[f]))){map[f]=saved[f];return}
+    const c=headers.filter(h=>test(norm(h)));
+    map[f]=c.length?c.map(h=>[h,score(f,h)]).sort((a,b)=>b[1]-a[1])[0][0]:'';
+  });
+  return map;
+}
+function ofBuild(){
+  if(!ofRaw)return[];const m=ofRaw.map,g=(o,f)=>m[f]?o[m[f]]:'';const out=[];
+  ofRaw.rows.forEach(({o,sc})=>{
+    const ev=g(o,'evidenciaSAP');
+    const x={nome:String(g(o,'nome')??'').trim(),floc:String(g(o,'floc')??'').trim(),cat:String(g(o,'cat')??'').toUpperCase().trim().slice(0,3),
+      ult:toISO(g(o,'ult')),prox:toISO(g(o,'prox')),resp:String(g(o,'resp')??'').trim(),forn:String(g(o,'forn')??'').trim(),plano:String(g(o,'plano')??'').trim(),
+      hhAtividade:Number(String(g(o,'hhAtividade')??'').replace(',','.'))||0,tipoAtividade:String(g(o,'tipoAtividade')??'').trim(),
+      evidenciaSAP:String(typeof ev==='number'?Math.round(ev):(ev??'')).replace(/_x000D_/g,' ').trim()};
+    if(!['SHE','QUA','SOB'].includes(x.cat)&&sc)x.cat=sc;
+    if(x.nome)out.push(x);
+  });
+  return out;
+}
 function readOfficialWorkbook(wb){
-  const out=[];
+  const rows=[],headers=[];
   for(const sn of wb.SheetNames){
     const grid=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
     let h=-1;
     for(let i=0;i<Math.min(grid.length,30);i++){const c=(grid[i]||[]).map(v=>norm(v));
       if(c.some(v=>['equipamento','descricao','nome','descricao do equipamento'].includes(v))&&c.some(v=>v==='floc'||v.startsWith('local de instal')||v.startsWith('proxima')||v==='categoria'||v==='tag')){h=i;break}}
     if(h<0)continue;
-    const heads=[];(grid[h]||[]).forEach((v,i)=>{let k=String(v).trim()||('col'+i);while(heads.includes(k))k+='_';heads.push(k)});
+    const heads=[];(grid[h]||[]).forEach((v,i)=>{let k=String(v).replace(/\s+/g,' ').trim()||('Coluna '+(i+1));while(heads.includes(k))k+=' ';heads.push(k)});
+    heads.forEach(k=>{if(!headers.includes(k))headers.push(k)});
     const sc=['SHE','QUA','SOB'].find(c=>norm(sn).toUpperCase().startsWith(c))||'';
     for(let r=h+1;r<grid.length;r++){const row=grid[r]||[];if(!row.some(v=>String(v).trim()))continue;
-      const o={};heads.forEach((k,i)=>o[k]=row[i]??'');const x=parseImportRow(o);if(!x.cat&&sc)x.cat=sc;if(x.nome)out.push(x);}
+      const o={};heads.forEach((k,i)=>o[k]=row[i]??'');rows.push({o,sc});}
   }
-  return out;
+  if(!rows.length){ofRaw=null;return[]}
+  ofRaw={rows,headers,map:null};ofRaw.map=ofAutoMap(headers,rows);
+  return ofBuild();
+}
+function ofSetMap(f,h){
+  const saved=ofLoadMap();saved[f]=h;localStorage.setItem(OF_MAP_KEY,JSON.stringify(saved));
+  if(!ofRaw)return;ofRaw.map[f]=h;
+  const fn=importPlan?.fileName,fd=importPlan?.fileDate;
+  importPlan=planMergeImport(ofBuild());importPlan.fileName=fn;importPlan.fileDate=fd;renderImportPreview(importPlan,fn||'planilha');
+}
+function ofMapPanel(){
+  if(!ofRaw)return'';
+  const ex=h=>{if(!h)return'';const v=ofRaw.rows.map(r=>r.o[h]).find(x=>x!==''&&x!=null);return v==null?'':String(typeof v==='number'&&v>20000&&v<80000?fmt(toISO(v))+' ('+v+')':v).slice(0,40)};
+  return`<details style="margin:10px 0"><summary><b>Colunas da planilha usadas em cada campo</b> (confira principalmente Última, Próxima e Evidência)</summary><table style="font-size:12px;margin-top:8px"><thead><tr><th>Campo do site</th><th>Coluna da planilha</th><th>Exemplo</th></tr></thead><tbody>${OF_FIELDS.map(([f,label])=>`<tr><td>${label}</td><td><select onchange="ofSetMap('${f}',this.value)"><option value="">— não usar —</option>${ofRaw.headers.map(h=>`<option value="${escHtml(h)}"${ofRaw.map[f]===h?' selected':''}>${escHtml(h)}</option>`).join('')}</select></td><td style="color:var(--mut)">${escHtml(ex(ofRaw.map[f]))}</td></tr>`).join('')}</tbody></table><p style="font-size:12px;color:var(--mut)">A escolha fica salva e vale para as próximas atualizações (inclusive a automática).</p></details>`;
 }
 async function importOfficialFile(f){
   if(!requireEquipmentPassword('atualizar a lista de'))return;
@@ -1897,7 +1964,7 @@ async function oficialAtualizar(trocar=false){
     impMsg.textContent='Não foi possível abrir a planilha: '+(err.message||err);}
 }
 function oficialMarkApplied(plan){
-  try{localStorage.setItem(OFICIAL_KEY,JSON.stringify({arquivo:plan.fileName||'',arquivoModificado:plan.fileDate||0,aplicadoEm:Date.now(),atualizados:plan.updates.length,novos:plan.created.length}))}catch(e){}
+  try{localStorage.setItem(OFICIAL_KEY,JSON.stringify({parserV:2,arquivo:plan.fileName||'',arquivoModificado:plan.fileDate||0,aplicadoEm:Date.now(),atualizados:plan.updates.length,novos:plan.created.length}))}catch(e){}
   oficialInfoRender();
 }
 async function oficialInfoRender(){
@@ -1932,7 +1999,7 @@ async function oficialAutoRun(interactive){
     oficialBar('🔄 Conferindo a planilha oficial…');
     const f=await h.getFile();
     let last=null;try{last=JSON.parse(localStorage.getItem(OFICIAL_KEY)||'null')}catch(e){}
-    if(last&&last.arquivo===f.name&&Number(last.arquivoModificado)===Number(f.lastModified)){oficialBar('✅ Base já está igual à planilha oficial (sem alterações desde a última atualização).');setTimeout(()=>oficialBar(''),4000);return;}
+    if(last&&last.parserV===2&&last.arquivo===f.name&&Number(last.arquivoModificado)===Number(f.lastModified)){oficialBar('✅ Base já está igual à planilha oficial (sem alterações desde a última atualização).');setTimeout(()=>oficialBar(''),4000);return;}
     const wb=await readWorkbookMaybeEncrypted(f);
     let incoming=readOfficialWorkbook(wb);
     if(!incoming.length){oficialBar('⚠️ Não consegui ler equipamentos da planilha oficial. Abra a aba <b>Planilha oficial</b> para conferir.');return;}
