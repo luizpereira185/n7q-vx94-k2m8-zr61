@@ -1314,7 +1314,9 @@ function drawIRIS(cat){
 
   const left=62,right=76,top=48,bottom=72,gw=W-left-right,gh=H-top-bottom;
   const vals=irisData[cat].map(x=>({p:numI(x.p),r:numI(x.r),a:numI(x.a||calcI(x))}));
-  const max=Math.max(1,...vals.flatMap(x=>[x.p,x.r]));
+  const rawMax=Math.max(1,...vals.flatMap(x=>[x.p,x.r]));
+  // escala com folga: barras ocupam ~70% da altura e a linha de aderência fica acima delas
+  const max=(()=>{const t=rawMax*1.42,mag=Math.pow(10,Math.floor(Math.log10(t))),n=t/mag;return (n<=1.4?1.4:n<=2?2:n<=2.8?2.8:n<=3.5?3.5:n<=5?5:n<=7?7:10)*mag;})();
   const y=v=>top+gh-(v/max)*gh;
   const yp=v=>top+gh-(Math.min(100,Math.max(0,v))/100)*gh;
   const step=gw/12;
@@ -1344,7 +1346,10 @@ function drawIRIS(cat){
 
     c.font='bold 11px system-ui';c.textAlign='center';
     c.fillStyle='#174a78';if(v.p)c.fillText(v.p.toLocaleString('pt-BR'),x-bw/2,Math.max(top-8,py-7));
-    c.fillStyle='#087447';if(v.r)c.fillText(v.r.toLocaleString('pt-BR'),x+bw/2,Math.max(top-8,ry-7));
+    // se os dois números não cabem lado a lado, sobe o do realizado para não sobrepor
+    const wp=c.measureText(v.p.toLocaleString('pt-BR')).width,wr=c.measureText(v.r.toLocaleString('pt-BR')).width;
+    const overlap=v.p&&v.r&&(wp/2+wr/2+4>bw)&&Math.abs(py-ry)<14;
+    c.fillStyle='#087447';if(v.r)c.fillText(v.r.toLocaleString('pt-BR'),x+bw/2,Math.max(top-8,(overlap?Math.min(py,ry)-21:ry-7)));
 
     c.font='bold 12px system-ui';c.fillStyle='#17324d';
     c.fillText(irisMonths[i],x,H-38);
