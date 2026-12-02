@@ -596,6 +596,7 @@ table{color:#173b67!important}th{background:#edf5fa!important;color:#174a78!impo
   <div class="card" style="margin:16px 0"><h3>Movimentações por mês</h3><canvas id="histChart" style="width:100%;height:260px"></canvas></div>
   <div class="card"><div class="filterbar"><select id="histYear" onchange="renderEquipmentHistory()"><option value="">Todos os anos</option></select><select id="histType" onchange="renderEquipmentHistory()"><option value="">Todas as movimentações</option><option value="Inclusão">Inclusões</option><option value="Exclusão">Exclusões</option></select><input id="histSearch" placeholder="Buscar equipamento / TAG / FLOC" oninput="renderEquipmentHistory()"><button class="btn ghost" type="button" onclick="clearHistoryManual()">Limpar histórico</button></div>
   <div class="tablewrap"><table><thead><tr><th>Data</th><th>Movimentação</th><th>Equipamento</th><th>TAG / FLOC</th><th>Categoria</th><th>Evidências</th></tr></thead><tbody id="histRows"></tbody></table></div></div>
+  <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn ghost" type="button" style="border-color:var(--bad);color:var(--bad)" onclick="zerarHistoricoComSenha()">🗑 Zerar histórico de movimentação</button></div>
   <p class="iris-help">O histórico é independente da lista ativa: excluir um equipamento não apaga o registro da movimentação. Anexe o formulário e o e-mail em PDF ou EML em cada registro.</p>
 </section>
 <section id="config" hidden>
@@ -701,7 +702,7 @@ function baseInfo(){
   const h=document.getElementById('hdrCount');if(h)h.textContent=`SHE • QUA • SOB · ${f(data.length)} EQUIPAMENTOS`;
   let s=null;try{s=JSON.parse(localStorage.getItem('sheq_oficial_sync_v1')||'null')}catch(e){}
   const arq=arqLoad().length;
-  const bn=document.getElementById('baseNote');if(bn)bn.innerHTML=`Base atual (espelho da planilha oficial): <b>${f(n('SHE'))}</b> equipamentos SHE, <b>${f(n('QUA'))}</b> QUA e <b>${f(n('SOB'))}</b> SOB — total <b>${f(data.length)}</b>. ${s?'Última atualização pela planilha: <b>'+new Date(s.aplicadoEm).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+'</b> ('+escHtml(s.arquivo||'')+').':'Ainda não sincronizada com a planilha oficial.'}${arq?' '+arq+' equipamento(s) arquivado(s) por estarem fora da planilha.':''} Os indicadores abaixo são calculados na hora a partir desses equipamentos.`;
+  const bn=document.getElementById('baseNote');if(bn)bn.innerHTML=`Base atual (espelho da planilha oficial): <b>${f(n('SHE'))}</b> equipamentos SHE, <b>${f(n('QUA'))}</b> QUA e <b>${f(n('SOB'))}</b> SOB — total <b>${f(data.length)}</b>. ${s?'Última atualização pela planilha: <b>'+new Date(s.aplicadoEm).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+'</b> ('+escHtml(s.arquivo||'')+').':'Ainda não sincronizada com a planilha oficial.'}${arq?' '+arq+' equipamento(s) fora da planilha guardados por terem certificados/histórico.':''} Os indicadores abaixo são calculados na hora a partir desses equipamentos.`;
 }
 function kpis(){
   baseInfo();
@@ -1050,7 +1051,7 @@ function parseImportRow(r){
     resp:String(g('responsavel')).trim(),forn:String(g('fornecedor')).trim(),plano:String(g('plano','plano sap','numero do plano','n plano')).trim(),
     hhAtividade:hh,tipoAtividade:String(g('tipo atividade','disciplina')).trim(),evidenciaSAP:String(impGet(r,n=>n.startsWith('evidencia')||n==='om'||n==='certificado')).trim()};
 }
-const IMP_FIELDS=[['floc','FLOC'],['nome','Equipamento'],['ult','Última'],['prox','Próxima'],['resp','Responsável'],['forn','Fornecedor'],['plano','Plano SAP'],['hhAtividade','HH'],['tipoAtividade','Tipo atividade'],['evidenciaSAP','Evidência SAP']];
+const IMP_FIELDS=[['cat','Categoria'],['floc','FLOC'],['nome','Equipamento'],['ult','Última'],['prox','Próxima'],['resp','Responsável'],['forn','Fornecedor'],['plano','Plano SAP'],['hhAtividade','HH'],['tipoAtividade','Tipo atividade'],['evidenciaSAP','Evidência SAP']];
 const impW=v=>String(v??'').replace(/\s+/g,' ').trim();
 const impEv=v=>impW(String(v??'').replace(/_x000D_/g,' ').replace(/\s*\/\s*/g,' '));
 const impU=v=>impW(v).toUpperCase();
@@ -1073,6 +1074,14 @@ function planMergeImport(incoming){
     });
     rest=left;
   });
+  const uniq=[[x=>[x.cat,impU(x.floc)].join('|'),e=>[e.cat,impU(e.floc)].join('|')],[x=>impU(x.floc),e=>impU(e.floc)],[x=>[x.cat,impU(x.nome)].join('|'),e=>[e.cat,impU(e.nome)].join('|')]];
+  uniq.forEach(([kx,ke])=>{
+    const idx=new Map();data.forEach(e=>{if(used.has(e.id))return;const k=ke(e);if(!k.replace(/\|/g,'').trim())return;idx.set(k,(idx.get(k)||[]).concat([e]))});
+    const cnt=new Map();rest.forEach(x=>{const k=kx(x);cnt.set(k,(cnt.get(k)||0)+1)});
+    const left=[];
+    rest.forEach(x=>{const k=kx(x),l=idx.get(k);if(l&&l.length===1&&cnt.get(k)===1&&!used.has(l[0].id)){used.add(l[0].id);pairs.push({x,e:l[0]})}else left.push(x)});
+    rest=left;
+  });
   const updates=[];const fieldCount={};let unchanged=0;
   const present=new Set(IMP_FIELDS.map(f=>f[0]).filter(f=>incoming.some(x=>x[f]!==''&&x[f]!==0&&x[f]!=null)));
   pairs.forEach(({x,e})=>{
@@ -1080,7 +1089,7 @@ function planMergeImport(incoming){
     IMP_FIELDS.forEach(([f,label])=>{
       let inc=x[f];
       if(inc===''||inc===0||inc==null){
-        if(f==='nome'||f==='floc'||!present.has(f))return;
+        if(f==='nome'||f==='floc'||f==='cat'||!present.has(f))return;
         inc=f==='hhAtividade'?0:'';
         const cur0=f==='plano'?impPlan(e):e[f];if(cur0===''||cur0==null||cur0===0)return;
         ch.push({f,label,from:cur0,to:inc});fieldCount[label]=(fieldCount[label]||0)+1;return;
@@ -1096,7 +1105,7 @@ function planMergeImport(incoming){
   const created=rest.filter(x=>x.nome&&['SHE','QUA','SOB'].includes(x.cat));
   const skipped=rest.filter(x=>!(x.nome&&['SHE','QUA','SOB'].includes(x.cat)));
   const notFound=data.filter(e=>!used.has(e.id));
-  const unsafe=data.length>50&&pairs.length<data.length*0.5;
+  const unsafe=false;
   return{updates,unchanged,fieldCount,created,skipped,notFound,matched:pairs.length,unsafe};
 }
 function renderImportPreview(plan,fileName){
@@ -1108,16 +1117,16 @@ function renderImportPreview(plan,fileName){
    <li><b>${plan.matched}</b> equipamentos encontrados na base (${plan.updates.length} com alterações, ${plan.unchanged} já iguais)</li>
    <li>Campos que serão atualizados: ${escHtml(fc)}</li>
    <li><b>${plan.created.length}</b> equipamentos novos serão adicionados</li>
-   <li><b>${plan.notFound.length}</b> equipamentos da base não estão na planilha — <b>serão arquivados</b>: saem da aba Equipamentos e dos indicadores, mas certificados e histórico ficam guardados e voltam se o equipamento reaparecer na planilha</li>
+   <li><b>${plan.notFound.length}</b> equipamentos da base não estão na planilha — <b>serão removidos</b> da base${(()=>{const n=plan.notFound.filter(e=>(e.certs||[]).length||(e.history||[]).length||(e.correctiveActions||[]).length).length;return n?` (${n} deles têm certificados/histórico: esses ficam guardados em arquivo e voltam se o equipamento reaparecer na planilha)`:''})()}</li>
    ${(()=>{const arq=arqLoad(),k=new Set(arq.map(arqKey));const n=plan.created.filter(x=>k.has(arqKey(x))).length;return n?`<li><b>${n}</b> dos novos estavam arquivados e serão <b>reativados</b> com seus certificados</li>`:''})()}
    ${plan.skipped.length?`<li>${plan.skipped.length} linhas ignoradas (sem nome ou categoria SHE/QUA/SOB)</li>`:''}
   </ul>
-  <p><b>Modo espelho:</b> a aba Equipamentos fica igual à planilha (inclusive campos que estiverem vazios nela). <b>Não serão alterados:</b> IDs, certificados, PDFs, ações corretivas, histórico e observações.</p>
+  <p><b>Substituição completa:</b> depois de aplicar, a base terá exatamente os <b>${plan.matched+plan.created.length}</b> equipamentos da planilha, com os mesmos dados dela (inclusive campos vazios). Antes de aplicar, o site baixa um backup da base atual. <b>Não serão alterados:</b> IDs, certificados, PDFs, ações corretivas, histórico e observações.</p>
   ${plan.unsafe?`<p style="color:var(--bad)"><b>⚠️ Atualização bloqueada:</b> só ${plan.matched} de ${data.length} equipamentos da base foram reconhecidos na planilha. Isso costuma ser aba ou colunas com nomes diferentes. Para não arquivar a base inteira por engano, o espelho não será aplicado. Me envie os cabeçalhos da planilha para ajustar.</p>`:''}
   ${sample.length?`<details><summary>Exemplos de alterações (${sample.length} de ${plan.updates.length})</summary><ul style="font-size:12px">${li(sample)}</ul></details>`:''}
   ${plan.created.length?`<details><summary>Equipamentos novos</summary><ul style="font-size:12px">${li(plan.created.map(x=>`${x.cat} · ${x.floc||'sem FLOC'} · ${x.nome}`))}</ul></details>`:''}
-  ${plan.notFound.length?`<details><summary>Na base, mas fora da planilha (mantidos)</summary><ul style="font-size:12px">${li(plan.notFound.slice(0,60).map(e=>`${e.cat} · ${e.floc||'sem FLOC'} · ${e.nome}`))}${plan.notFound.length>60?'<li>…</li>':''}</ul></details>`:''}
-  <div style="display:flex;gap:10px;margin-top:12px">${plan.unsafe?'':'<button class="btn" type="button" onclick="applyImportPlan()">Aplicar espelho da planilha</button>'}<button class="btn ghost" type="button" onclick="cancelImportPlan()">Cancelar</button></div></div>`;
+  ${plan.notFound.length?`<details><summary>Na base, mas fora da planilha (serão removidos)</summary><ul style="font-size:12px">${li(plan.notFound.slice(0,60).map(e=>`${e.cat} · ${e.floc||'sem FLOC'} · ${e.nome}`))}${plan.notFound.length>60?'<li>…</li>':''}</ul></details>`:''}
+  <div style="display:flex;gap:10px;margin-top:12px">${plan.unsafe?'':'<button class="btn" type="button" onclick="applyImportPlan()">Substituir base pela planilha</button>'}<button class="btn ghost" type="button" onclick="cancelImportPlan()">Cancelar</button></div></div>`;
 }
 const ARQ_KEY='sheq_equip_arquivados_v1';
 function arqLoad(){try{const v=JSON.parse(localStorage.getItem(ARQ_KEY)||'[]');return Array.isArray(v)?v:[]}catch(e){return[]}}
@@ -1128,24 +1137,26 @@ function cancelImportPlan(){importPlan=null;impMsg.textContent='Atualização ca
 function applyImportPlan(){
   const plan=importPlan;if(!plan)return;
   if(!requireEquipmentPassword('atualizar a lista de'))return;
-  if(plan.unsafe){alert('Atualização bloqueada: a planilha não reconheceu a maior parte da base.');return;}
+  const total=plan.matched+plan.created.length;
+  if(!confirm(`Substituir a base inteira pela planilha?\n\nA base passará a ter ${total} equipamentos, iguais à planilha.\n${plan.notFound.length} equipamentos atuais serão removidos.\n\nUm backup da base atual será baixado antes.`))return;
+  try{backupDownload(`BACKUP_Equipamentos_antes_espelho_${new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')}.json`,new Blob([JSON.stringify({geradoEm:new Date().toISOString(),equipamentos:data},null,1)],{type:'application/json'}));}catch(e){console.warn('backup',e)}
   plan.updates.forEach(u=>{u.ch.forEach(c=>{u.e[c.f]=c.f==='hhAtividade'?Number(c.to):c.to})});
   let arq=arqLoad();
   const reativados=[];
   plan.created=plan.created.filter(x=>{const i=arq.findIndex(a=>arqKey(a)===arqKey(x));if(i<0)return true;
     const e=arq.splice(i,1)[0];delete e.arquivadoEm;IMP_FIELDS.forEach(([f])=>{if(x[f]!==''&&x[f]!=null)e[f]=x[f]});data.push(e);reativados.push(e);recordEquipmentMovement('Reativado (voltou à planilha oficial)',e);return false;});
   const sai=new Set(plan.notFound.map(e=>e.id));
-  plan.notFound.forEach(e=>{recordEquipmentMovement('Arquivado (fora da planilha oficial)',e);arq.push(Object.assign(JSON.parse(JSON.stringify(e)),{arquivadoEm:new Date().toISOString()}));});
+  plan.notFound.forEach(e=>{if(!((e.certs||[]).length||(e.history||[]).length||(e.correctiveActions||[]).length))return;arq.push(Object.assign(JSON.parse(JSON.stringify(e)),{arquivadoEm:new Date().toISOString()}));});
   for(let i=data.length-1;i>=0;i--)if(sai.has(data[i].id))data.splice(i,1);
-  arqSave(arq);plan.arquivados=sai.size;plan.reativados=reativados.length;
+  arqSave(arq);plan.arquivados=sai.size;plan.guardados=arq.length;plan.reativados=reativados.length;
   const nums={};data.forEach(e=>{const m=String(e.id).match(/^(SHE|QUA|SOB)-(\d+)$/);if(m)nums[m[1]]=Math.max(nums[m[1]]||0,Number(m[2]))});
   plan.created.forEach(x=>{
     nums[x.cat]=(nums[x.cat]||0)+1;
     const created={id:`${x.cat}-${String(nums[x.cat]).padStart(4,'0')}`,certs:[],history:[],correctiveActions:[],nome:x.nome,floc:x.floc,cat:x.cat,ult:x.ult,prox:x.prox,estrategia:'',customMeses:'',resp:x.resp,forn:x.forn,plano:/\d/.test(x.plano)?x.plano:'',hhAtividade:x.hhAtividade||0,tipoAtividade:x.tipoAtividade,evidenciaSAP:x.evidenciaSAP,obs:''};
-    data.push(created);recordEquipmentMovement('Inclusão',created);
+    data.push(created);
   });
   if(window.oficialMarkApplied)oficialMarkApplied(plan);importPlan=null;persistData();render();
-  impMsg.innerHTML=`✅ Espelho aplicado: <b>${plan.updates.length}</b> equipamentos atualizados, <b>${plan.created.length}</b> adicionados, <b>${plan.reativados||0}</b> reativados e <b>${plan.arquivados||0}</b> arquivados (fora da planilha). A aba Equipamentos e o Painel já refletem a planilha. Confira o selo do Firebase (verde = salvo na nuvem).`;
+  impMsg.innerHTML=`✅ Base substituída pela planilha: agora são <b>${data.length}</b> equipamentos (${plan.matched} reconhecidos e mantidos com seus certificados, ${plan.created.length} novos, ${plan.reativados||0} reativados). <b>${plan.arquivados||0}</b> removidos por não estarem na planilha. A aba Equipamentos e o Painel já refletem a planilha. Confira o selo do Firebase (verde = salvo na nuvem).`;
 }
 document.getElementById('xfile').addEventListener('change',async ev=>{const f=ev.target.files[0];ev.target.value='';if(f)await importOfficialFile(f);});
 
@@ -1442,6 +1453,25 @@ window.sheRunOneTimeSetup=async function(){
     try{await window.sheClearAllHistory();localStorage.setItem('sheq_clean_history_v1','1');}catch(e){console.warn('Limpeza de histórico',e)}
   }
 };
+function askPasswordModal(title,msg){
+  return new Promise(res=>{
+    const w=document.createElement('div');w.style.cssText='position:fixed;inset:0;background:rgba(10,30,50,.45);z-index:99999;display:flex;align-items:center;justify-content:center';
+    w.innerHTML=`<form class="card" style="width:min(430px,92vw)"><h3 style="margin-top:0">${title}</h3><p style="font-size:13px;color:var(--mut);margin-top:0">${msg}</p><input type="password" autocomplete="off" style="width:100%;padding:10px;box-sizing:border-box" placeholder="Senha de acesso do sistema"><p class="pwErr" style="color:var(--bad);font-size:13px;min-height:18px;margin:8px 0"></p><div style="display:flex;gap:10px;justify-content:flex-end"><button type="button" class="btn ghost">Cancelar</button><button class="btn" style="background:var(--bad)">Zerar histórico</button></div></form>`;
+    document.body.appendChild(w);const i=w.querySelector('input'),er=w.querySelector('.pwErr'),ok=w.querySelector('button.btn:not(.ghost)');setTimeout(()=>i.focus(),30);
+    w.querySelector('button.ghost').onclick=()=>{w.remove();res(false)};
+    w.querySelector('form').onsubmit=async e=>{e.preventDefault();if(!i.value)return;ok.disabled=true;er.textContent='Conferindo senha…';
+      try{const valid=window.sheVerifyMasterPassword?await window.sheVerifyMasterPassword(i.value):false;
+        if(!valid){er.textContent=window.sheVerifyMasterPassword?'Senha incorreta.':'Firebase não conectado. Entre novamente no sistema.';ok.disabled=false;i.select();return;}
+        w.remove();res(true);}catch(err){er.textContent='Não foi possível conferir: '+(err.message||err);ok.disabled=false;}};
+  });
+}
+async function zerarHistoricoComSenha(){
+  const n=(window.equipmentMovements||[]).length;
+  const ok=await askPasswordModal('🗑 Zerar histórico de movimentação',`Isso apaga <b>todas as ${n} movimentações</b> (inclusões, exclusões e anexos do histórico) e o histórico interno de cada equipamento, aqui e no Firebase. Os equipamentos e certificados não são afetados. Digite a senha de acesso do sistema para confirmar.`);
+  if(!ok)return;
+  try{await window.sheClearAllHistory();if(typeof renderEquipmentHistory==='function')renderEquipmentHistory();toast('Histórico de movimentação zerado.');}
+  catch(e){console.error(e);toast('Erro ao zerar histórico: '+(e.message||e));}
+}
 async function clearHistoryManual(){if(!confirm('Apagar TODO o histórico de movimentações e o histórico interno de cada equipamento? Esta ação não pode ser desfeita.'))return;try{await window.sheClearAllHistory();toast('Histórico limpo.')}catch(e){toast('Erro ao limpar histórico: '+(e.message||e))}}
 function drawMovementChart(year){const c=document.getElementById('histChart');if(!c)return;const w=Math.max(320,c.clientWidth),h=260,dpr=devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.fillStyle='#fff';x.fillRect(0,0,w,h);const months=Array.from({length:12},(_,i)=>i),a=months.map(m=>equipmentMovements.filter(r=>{const d=new Date(r.at);return(!year||d.getFullYear()==year)&&d.getMonth()===m&&r.type==='Inclusão'}).length),b=months.map(m=>equipmentMovements.filter(r=>{const d=new Date(r.at);return(!year||d.getFullYear()==year)&&d.getMonth()===m&&r.type==='Exclusão'}).length),max=Math.max(1,...a,...b);x.font='11px sans-serif';months.forEach((m,i)=>{const gx=36+i*(w-55)/12,bw=Math.min(13,(w-70)/30);[[a[i],'#20a36b',0],[b[i],'#e5484d',bw+3]].forEach(([v,col,off])=>{x.fillStyle=col;x.fillRect(gx+off,h-35-v/max*190,bw,v/max*190)});x.fillStyle='#555';x.fillText(['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][m],gx-2,h-14)});x.fillStyle='#20a36b';x.fillRect(w-120,12,10,10);x.fillStyle='#333';x.fillText('Inclusões',w-105,21);x.fillStyle='#e5484d';x.fillRect(w-55,12,10,10);x.fillStyle='#333';x.fillText('Exclusões',w-40,21)}
 
@@ -2007,7 +2037,7 @@ setInterval(()=>{retBadge();},10*60*1000); // vira o dia com a página aberta
 
 <script type="module">
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, EmailAuthProvider, reauthenticateWithCredential } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
 import { getFirestore, collection, doc, getDocs, onSnapshot, writeBatch, setDoc, getDoc } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
 import { getStorage, ref, uploadBytes, getDownloadURL } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-storage.js';
 const DEFAULT_CONFIG={apiKey:'AIzaSyDrEIOl0jg-Tzh8XFrdAfPrAa5xWJfKpGM',authDomain:'gest-ea7ff.firebaseapp.com',projectId:'gest-ea7ff',storageBucket:'gest-ea7ff.firebasestorage.app',messagingSenderId:'20233378878',appId:'1:20233378878:web:3fb74fcc627c5f03af056f'};
@@ -2129,6 +2159,12 @@ window.sheFirebaseSave=(records)=>{
  const copy=JSON.parse(JSON.stringify(records));
  saveQueue=trackCloudWrite(saveQueue.then(()=>writeRecords(copy)).then(()=>{setStatus('alterações salvas no Firebase',true);return true;}).catch(err=>{console.error(err);setStatus('falha ao salvar: '+err.message,false);return false;}));
  return saveQueue;
+};
+// Confere a senha mestre no Firebase (a senha não fica no código)
+window.sheVerifyMasterPassword=async(pw)=>{
+ if(!auth?.currentUser)throw new Error('Faça login novamente para confirmar a senha.');
+ try{await reauthenticateWithCredential(auth.currentUser,EmailAuthProvider.credential(auth.currentUser.email||MASTER_EMAIL,pw));return true;}
+ catch(err){const c=err?.code||'';if(c.includes('wrong-password')||c.includes('invalid-credential')||c.includes('invalid-login'))return false;throw err;}
 };
 window.sheFirebaseClearMovementHistory=async()=>{
  if(!db||!auth?.currentUser)throw new Error('Faça login no Firebase para limpar o histórico.');
